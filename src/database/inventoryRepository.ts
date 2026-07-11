@@ -1,0 +1,130 @@
+import type { SQLiteDatabase } from 'expo-sqlite';
+
+import type { InventoryMovement, InventoryMovementType } from '../types/inventoryMovement';
+import { getDatabase, initializeDatabase } from './database';
+
+type MovementRow = {
+  id: string;
+  product_id: string;
+  product_name: string;
+  movement_type: InventoryMovementType;
+  quantity: number;
+  previous_stock: number;
+  new_stock: number;
+  reason: string;
+  created_at: string;
+};
+
+type ProductStockRow = { id: string; name: string; stock: number };
+
+function toMovement(row: MovementRow): InventoryMovement {
+  return {
+    id: row.id,
+    productId: row.product_id,
+    productName: row.product_name,
+    type: row.movement_type,
+    quantity: Number(row.quantity),
+    previousStock: Number(row.previous_stock),
+    newStock: Number(row.new_stock),
+    reason: row.reason,
+    createdAt: row.created_at,
+  };
+}
+
+async function insertMovement(database: SQLiteDatabase, movement: InventoryMovement): Promise<void> {
+  await database.runAsync(
+    'INSERT INTO inventory_movements (id, product_id, product_name, movement_type, quantity, previous_stock, new_stock, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [movement.id, movement.productId, movement.productName, movement.type, movement.quantity, movement.previousStock, movement.newStock, movement.reason, movement.createdAt],
+  );
+}
+
+export async function createInventoryMovement(movement: InventoryMovement): Promise<void> {
+  try {
+    await initializeDatabase();
+    const database = await getDatabase();
+    await insertMovement(database, movement);
+  } catch (error) {
+    throw error;
+  }
+}
+
+export async function getInventoryMovements(): Promise<InventoryMovement[]> {
+  try {
+    await initializeDatabase();
+    const database = await getDatabase();
+    const rows = await database.getAllAsync<MovementRow>(
+      'SELECT * FROM inventory_movements ORDER BY created_at DESC',
+    );
+    return rows.map(toMovement);
+  } catch (error) {
+    throw error;
+  }
+}
+
+export async function getInventoryMovementsByProduct(productId: string): Promise<InventoryMovement[]> {
+  try {
+    await initializeDatabase();
+    const database = await getDatabase();
+    const rows = await database.getAllAsync<MovementRow>(
+      'SELECT * FROM inventory_movements WHERE product_id = ? ORDER BY created_at DESC',
+      [productId],
+    );
+    return rows.map(toMovement);
+  } catch (error) {
+    throw error;
+  }
+}
+
+export async function adjustProductStock(productId: string, movementType: InventoryMovementType, quantity: number, reason: string): Promise<InventoryMovement> {
+  try {
+    if (!Number.isInteger(quantity)) throw new Error("La cantidad debe ser un número entero.");
+    if ((movementType === "entry" || movementType === "exit") && quantity <= 0) throw new Error("La cantidad debe ser mayor que 0.");
+    if (movementType === "adjustment" && quantity < 0) throw new Error("La cantidad no puede ser negativa.");
+    if (!reason.trim()) throw new Error("El motivo es obligatorio.");
+
+    await initializeDatabase();
+    const database = await getDatabase();
+    let createdMovement: InventoryMovement | null = null;
+
+    await database.withExclusiveTransactionAsync(async (transaction) => {
+      const product = await transaction.getFirstAsync<ProductStockRow>(
+        'SELECT id, name, stock FROM products WHERE id = ?',
+        [productId],
+      );
+      if (!product) throw new Error('Producto no encontrado.');
+
+      const previousStock = Number(product.stock);
+      const newStock = movementType === "entry"
+        ? previousStock + quantity
+        : movementType === "exit"
+          ? previousStock - quantity
+          : quantity;
+
+      if (newStock < 0) throw new Error('La salida no puede dejar el stock en negativo.');
+
+      const now = new Date().toISOString();
+      createdMovement = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        productId: product.id,
+        productName: product.name,
+        type: movementType,
+        quantity,
+        previousStock,
+        newStock,
+        reason: reason.trim(),
+        createdAt: now,
+      };
+
+      await transaction.runAsync(
+        'UPDATE products SET stock = ?, updated_at = ? WHERE id = ?',
+        [newStock, now, productId],
+      );
+      await insertMovement(transaction, createdMovement);
+    });
+
+    if (!createdMovement) throw new Error('No fue posible crear el movimiento.');
+    return createdMovement;
+  } catch (error) {
+    throw error;
+  }
+}
