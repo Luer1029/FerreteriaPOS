@@ -2,22 +2,28 @@ import { createContext, useContext, useRef, useState, type ReactNode } from 'rea
 
 import type { CartItem } from '../types/cart';
 import type { Product } from '../types/product';
+import type { Customer } from '../types/customer';
 
 type SalesContextValue = {
   cart: CartItem[];
+  selectedCustomer: Customer | null;
   addToCart: (product: Product) => boolean;
   increaseQuantity: (productId: string) => boolean;
   decreaseQuantity: (productId: string) => void;
   removeFromCart: (productId: string) => void;
   clearCart: () => void;
+  selectCustomer: (customer: Customer | null) => void;
 };
 
 const SalesContext = createContext<SalesContextValue | undefined>(undefined);
 
 export function SalesProvider({ children }: { children: ReactNode }) {
   const [cart, setCart] = useState<CartItem[]>([]);
+  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const cartRef = useRef<CartItem[]>([]);
   const setCurrentCart = (nextCart: CartItem[]) => { cartRef.current = nextCart; setCart(nextCart); };
+
+  const selectCustomer = (customer: Customer | null) => setSelectedCustomer(customer);
 
   const addToCart = (product: Product) => {
     const existing = cartRef.current.find((item) => item.productId === product.id);
@@ -41,9 +47,12 @@ export function SalesProvider({ children }: { children: ReactNode }) {
     setCurrentCart(cartRef.current.flatMap((item) => item.productId !== productId ? [item] : item.quantity <= 1 ? [] : [{ ...item, quantity: item.quantity - 1 }]));
   };
   const removeFromCart = (productId: string) => setCurrentCart(cartRef.current.filter((item) => item.productId !== productId));
-  const clearCart = () => setCurrentCart([]);
+  const clearCart = () => {
+    setCurrentCart([]);
+    setSelectedCustomer(null);
+  };
 
-  return <SalesContext.Provider value={{ cart, addToCart, increaseQuantity, decreaseQuantity, removeFromCart, clearCart }}>{children}</SalesContext.Provider>;
+  return <SalesContext.Provider value={{ cart, selectedCustomer, addToCart, increaseQuantity, decreaseQuantity, removeFromCart, clearCart, selectCustomer }}>{children}</SalesContext.Provider>;
 }
 
 export function useSales() {

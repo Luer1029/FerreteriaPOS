@@ -2,6 +2,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
+import { useAuth } from '../context/AuthContext';
 import { useProducts } from '../context/ProductsContext';
 import { adjustProductStock } from '../database/inventoryRepository';
 import type { InventoryMovementType } from '../types/inventoryMovement';
@@ -15,6 +16,7 @@ const REASON_EXAMPLES = ["Compra a proveedor", "Producto dañado", "Corrección 
 export function AdjustStockScreen({ navigation, route }: Props) {
   const { productId } = route.params;
   const { products, refreshProducts } = useProducts();
+  const { currentUser } = useAuth();
   const product = products.find((item) => item.id === productId);
   const [movementType, setMovementType] = useState<InventoryMovementType>("entry");
   const [quantity, setQuantity] = useState("");
@@ -47,7 +49,7 @@ export function AdjustStockScreen({ navigation, route }: Props) {
     setSaving(true);
     setErrors({});
     try {
-      await adjustProductStock(product.id, movementType, parsedQuantity, reason);
+      await adjustProductStock(product.id, movementType, parsedQuantity, reason, currentUser?.id, currentUser?.name);
       await refreshProducts();
       Alert.alert("Existencia actualizada correctamente", "", [
         { text: "Aceptar", onPress: () => navigation.goBack() },

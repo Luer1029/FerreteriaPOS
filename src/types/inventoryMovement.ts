@@ -10,4 +10,6 @@ export interface InventoryMovement {
   newStock: number;
   reason: string;
   createdAt: string;
+  userId?: string | null;
+  userName?: string | null;
 }

@@ -2,16 +2,20 @@ import { useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-
+import { useAuth } from '../context/AuthContext';
 import { useProducts } from '../context/ProductsContext';
+import { useSettings } from '../context/SettingsContext';
 import type { Product } from '../types/product';
 import type { RootStackParamList } from '../types/navigation';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Products'>;
 
 export function ProductsScreen({ navigation }: Props) {
+  const { can } = useAuth();
   const [search, setSearch] = useState('');
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const { settings } = useSettings();
+  const lowStockLimit = settings.lowStockLimit;
   const { deleteProduct, error, loading, products, refreshProducts } = useProducts();
   const filteredProducts = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('es-MX');
@@ -70,12 +74,14 @@ export function ProductsScreen({ navigation }: Props) {
       <View style={styles.content}>
         <View style={styles.header}>
           <Text style={styles.title}>Productos</Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => navigation.navigate('AddProduct')}
-            style={({ pressed }) => [styles.addButton, pressed && styles.buttonPressed]}>
-            <Text style={styles.addButtonText}>Agregar producto</Text>
-          </Pressable>
+          {can('manage_products') && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => navigation.navigate('AddProduct')}
+              style={({ pressed }) => [styles.addButton, pressed && styles.buttonPressed]}>
+              <Text style={styles.addButtonText}>Agregar producto</Text>
+            </Pressable>
+          )}
         </View>
         <TextInput
           accessibilityLabel="Buscar productos"
@@ -98,10 +104,12 @@ export function ProductsScreen({ navigation }: Props) {
           }
           renderItem={({ item }) => (
             <ProductRow
+              lowStockLimit={lowStockLimit}
               product={item}
               onDelete={() => confirmDelete(item)}
               onEdit={() => navigation.navigate('EditProduct', { productId: item.id })}
               deleting={deletingId === item.id}
+              canManage={can('manage_products')}
             />
           )}
           showsVerticalScrollIndicator={false}
@@ -111,23 +119,46 @@ export function ProductsScreen({ navigation }: Props) {
   );
 }
 
-function ProductRow({ product, onDelete, onEdit, deleting }: { product: Product; onDelete: () => void; onEdit: () => void; deleting: boolean }) {
+function ProductRow({ lowStockLimit, product, onDelete, onEdit, deleting, canManage }: { lowStockLimit: number; product: Product; onDelete: () => void; onEdit: () => void; deleting: boolean; canManage: boolean }) {
+  const profit = product.price - product.costPrice;
+  const margin = product.price > 0 ? (profit / product.price) * 100 : 0;
+
+  function renderCost() {
+    if (product.costPrice === 0) return <Text style={styles.costMissing}>Costo no registrado</Text>;
+    return <Text style={styles.detail}>Costo: ${product.costPrice.toFixed(2)}</Text>;
+  }
+
+  function renderMargin() {
+    if (product.costPrice === 0) return null;
+    if (profit < 0) return <Text style={styles.marginNegative}>Precio menor al costo</Text>;
+    if (profit === 0) return <Text style={styles.marginZero}>Sin margen</Text>;
+    return (
+      <Text style={styles.marginPositive}>
+        Ganancia: ${profit.toFixed(2)} ({margin.toFixed(2)}%)
+      </Text>
+    );
+  }
+
   return (
     <View style={styles.productCard}>
       <View style={styles.productInfo}>
         <Text style={styles.productName}>{product.name}</Text>
         <Text style={styles.category}>{product.category}</Text>
         <Text style={styles.detail}>Código: {product.barcode}</Text>
+        {renderCost()}
         <View style={styles.valuesRow}>
-          <Text style={styles.price}>${product.price.toFixed(2)}</Text>
+          <Text style={styles.price}>Venta: ${product.price.toFixed(2)}</Text>
           <Text style={styles.stock}>Existencia: {product.stock}</Text>
-          {product.stock <= 5 && <Text style={styles.lowStock}>Stock bajo</Text>}
+          {product.stock >= 1 && product.stock <= lowStockLimit && <Text style={styles.lowStock}>Stock bajo</Text>}
         </View>
+        {renderMargin()}
       </View>
-      <View style={styles.actions}>
-        <ActionButton label="Editar" onPress={onEdit} />
-        <ActionButton destructive disabled={deleting} label={deleting ? "Eliminando..." : "Eliminar"} onPress={onDelete} />
-      </View>
+      {canManage && (
+        <View style={styles.actions}>
+          <ActionButton label="Editar" onPress={onEdit} />
+          <ActionButton destructive disabled={deleting} label={deleting ? "Eliminando..." : "Eliminar"} onPress={onDelete} />
+        </View>
+      )}
     </View>
   );
 }
@@ -159,10 +190,14 @@ const styles = StyleSheet.create({
   productName: { color: '#1F2937', fontSize: 22, fontWeight: '700' },
   category: { marginTop: 4, color: '#4B5563', fontSize: 17, fontWeight: '600' },
   detail: { marginTop: 10, color: '#6B7280', fontSize: 16 },
+  costMissing: { marginTop: 10, color: '#9CA3AF', fontSize: 16, fontStyle: 'italic' },
   valuesRow: { marginTop: 14, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 20 },
   price: { color: '#1F2937', fontSize: 19, fontWeight: '700' },
   stock: { color: '#374151', fontSize: 17 },
   lowStock: { color: '#B91C1C', fontSize: 16, fontWeight: '700' },
+  marginPositive: { marginTop: 8, color: '#047857', fontSize: 16, fontWeight: '600' },
+  marginNegative: { marginTop: 8, color: '#B91C1C', fontSize: 16, fontWeight: '600' },
+  marginZero: { marginTop: 8, color: '#D97706', fontSize: 16, fontWeight: '600' },
   actions: { flexDirection: 'row', gap: 12 },
   actionButton: { minWidth: 100, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#2563EB', borderRadius: 10, paddingHorizontal: 16 },
   actionButtonText: { color: '#2563EB', fontSize: 16, fontWeight: '600' },
@@ -176,3 +211,4 @@ const styles = StyleSheet.create({
   retryButtonText: { color: '#FFFFFF', fontSize: 17, fontWeight: '600' },
   disabledButton: { opacity: 0.5 },
 });
+

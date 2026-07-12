@@ -1,8 +1,10 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   Alert,
+  FlatList,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -10,9 +12,10 @@ import {
   Text,
   TextInput,
   View,
-  type KeyboardTypeOptions,
 } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 
+import { useCategories } from '../context/CategoriesContext';
 import { useProducts } from '../context/ProductsContext';
 import { getProductByBarcode } from '../database/productRepository';
 import type { RootStackParamList } from '../types/navigation';
@@ -22,6 +25,7 @@ type Props = NativeStackScreenProps<RootStackParamList, "EditProduct">;
 type FormValues = {
   name: string;
   barcode: string;
+  costPrice: string;
   price: string;
   stock: string;
   category: string;
@@ -32,16 +36,26 @@ type FormErrors = Partial<Record<keyof FormValues, string>>;
 export function EditProductScreen({ navigation, route }: Props) {
   const { productId } = route.params;
   const { products, updateProduct } = useProducts();
+  const { categories, refreshCategories } = useCategories();
   const product = products.find((item) => item.id === productId);
+
   const [values, setValues] = useState<FormValues>(() => ({
     name: product?.name ?? "",
     barcode: product?.barcode ?? "",
+    costPrice: product?.costPrice.toString() ?? "0",
     price: product?.price.toString() ?? "",
     stock: product?.stock.toString() ?? "",
     category: product?.category ?? "",
   }));
   const [errors, setErrors] = useState<FormErrors>({});
   const [saving, setSaving] = useState(false);
+  const [categoryModalVisible, setCategoryModalVisible] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      void refreshCategories();
+    }, [refreshCategories]),
+  );
 
   const updateValue = (field: keyof FormValues, value: string) => {
     setValues((current) => ({ ...current, [field]: value }));
@@ -62,14 +76,20 @@ export function EditProductScreen({ navigation, route }: Props) {
     );
   }
 
+  const costPriceNum = Number(values.costPrice.replace(",", ".")) || 0;
+  const priceNum = Number(values.price.replace(",", ".")) || 0;
+  const showCostWarning = values.costPrice.trim() !== '' && values.price.trim() !== '' && costPriceNum > 0 && priceNum > 0 && priceNum < costPriceNum;
+
   const handleSave = async () => {
     const nextErrors: FormErrors = {};
     const price = Number(values.price.replace(",", "."));
+    const costPrice = values.costPrice.trim() ? Number(values.costPrice.replace(",", ".")) : 0;
     const stock = Number(values.stock);
     const barcode = values.barcode.trim();
 
     if (!values.name.trim()) nextErrors.name = "El nombre es obligatorio.";
     if (!barcode) nextErrors.barcode = "El código de barras es obligatorio.";
+    if (values.costPrice.trim() && (!Number.isFinite(costPrice) || costPrice < 0)) nextErrors.costPrice = "El costo debe ser 0 o mayor.";
     if (!values.price.trim() || !Number.isFinite(price) || price <= 0) nextErrors.price = "El precio debe ser mayor que 0.";
     if (!values.stock.trim() || !Number.isFinite(stock) || stock < 0) nextErrors.stock = "La existencia no puede ser negativa.";
     if (!values.category.trim()) nextErrors.category = "La categoría es obligatoria.";
@@ -92,6 +112,7 @@ export function EditProductScreen({ navigation, route }: Props) {
         name: values.name.trim(),
         barcode,
         price,
+        costPrice,
         stock,
         category: values.category.trim(),
       });
@@ -133,12 +154,22 @@ export function EditProductScreen({ navigation, route }: Props) {
             value={values.barcode}
           />
           <FormField
+            error={errors.costPrice}
+            keyboardType="decimal-pad"
+            label="Costo de compra"
+            onChangeText={(value) => updateValue("costPrice", value)}
+            value={values.costPrice}
+          />
+          <FormField
             error={errors.price}
             keyboardType="decimal-pad"
             label="Precio de venta"
             onChangeText={(value) => updateValue("price", value)}
             value={values.price}
           />
+          {showCostWarning && (
+            <Text style={styles.warningText}>⚠ El precio de venta es menor al costo de compra.</Text>
+          )}
           <FormField
             error={errors.stock}
             keyboardType="numeric"
@@ -146,12 +177,26 @@ export function EditProductScreen({ navigation, route }: Props) {
             onChangeText={(value) => updateValue("stock", value)}
             value={values.stock}
           />
-          <FormField
-            error={errors.category}
-            label="Categoría"
-            onChangeText={(value) => updateValue("category", value)}
-            value={values.category}
-          />
+
+          {/* ── Category selector ── */}
+          <View style={styles.field}>
+            <Text style={styles.label}>Categoría</Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setCategoryModalVisible(true)}
+              style={[styles.selectorButton, errors.category && styles.inputError]}>
+              <Text style={[styles.selectorText, !values.category && styles.selectorPlaceholder]}>
+                {values.category || 'Selecciona una categoría'}
+              </Text>
+            </Pressable>
+            {errors.category && <Text style={styles.errorText}>{errors.category}</Text>}
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => navigation.navigate('AddCategory')}
+              style={({ pressed }) => [styles.newCategoryLink, pressed && styles.buttonPressed]}>
+              <Text style={styles.newCategoryLinkText}>+ Nueva categoría</Text>
+            </Pressable>
+          </View>
 
           <View style={styles.actions}>
             <Pressable
@@ -170,13 +215,59 @@ export function EditProductScreen({ navigation, route }: Props) {
           </View>
         </View>
       </ScrollView>
+
+      {/* ── Category picker modal ── */}
+      <Modal
+        animationType="slide"
+        onRequestClose={() => setCategoryModalVisible(false)}
+        transparent
+        visible={categoryModalVisible}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Seleccionar categoría</Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setCategoryModalVisible(false)}
+                style={({ pressed }) => [pressed && styles.buttonPressed]}>
+                <Text style={styles.modalClose}>Cerrar</Text>
+              </Pressable>
+            </View>
+            {categories.length === 0 ? (
+              <View style={styles.modalEmpty}>
+                <Text style={styles.modalEmptyText}>No hay categorías registradas.</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => { setCategoryModalVisible(false); navigation.navigate('AddCategory'); }}
+                  style={({ pressed }) => [styles.modalAddButton, pressed && styles.buttonPressed]}>
+                  <Text style={styles.modalAddButtonText}>Crear categoría</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <FlatList
+                data={categories}
+                ItemSeparatorComponent={() => <View style={styles.modalSeparator} />}
+                keyExtractor={(cat) => cat.id}
+                renderItem={({ item }) => (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => { updateValue('category', item.name); setCategoryModalVisible(false); }}
+                    style={({ pressed }) => [styles.modalItem, values.category === item.name && styles.modalItemActive, pressed && styles.buttonPressed]}>
+                    <Text style={[styles.modalItemText, values.category === item.name && styles.modalItemTextActive]}>{item.name}</Text>
+                  </Pressable>
+                )}
+              />
+            )}
+          </View>
+        </View>
+      </Modal>
     </KeyboardAvoidingView>
   );
 }
 
 type FormFieldProps = {
   error?: string;
-  keyboardType?: KeyboardTypeOptions;
+  keyboardType?: import('react-native').KeyboardTypeOptions;
   label: string;
   onChangeText: (value: string) => void;
   value: string;
@@ -211,6 +302,7 @@ const styles = StyleSheet.create({
   input: { minHeight: 58, borderWidth: 1, borderColor: '#D1D5DB', borderRadius: 12, backgroundColor: '#FFFFFF', color: '#1F2937', fontSize: 18, paddingHorizontal: 16 },
   inputError: { borderColor: '#B91C1C' },
   errorText: { marginTop: 6, color: '#B91C1C', fontSize: 15 },
+  warningText: { marginTop: 4, color: '#D97706', fontSize: 15, fontWeight: '600' },
   actions: { marginTop: 32, flexDirection: 'row', gap: 16 },
   saveButton: { flex: 1, minHeight: 58, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: '#2563EB', paddingHorizontal: 20 },
   saveButtonText: { color: '#FFFFFF', fontSize: 18, fontWeight: '700' },
@@ -220,4 +312,25 @@ const styles = StyleSheet.create({
   buttonDisabled: { opacity: 0.5 },
   notFoundContainer: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#EEF0F3", padding: 32 },
   returnButton: { minWidth: 220, minHeight: 58, marginTop: 24, alignItems: "center", justifyContent: "center", borderRadius: 12, backgroundColor: "#2563EB", paddingHorizontal: 20 },
+  /* Category selector */
+  selectorButton: { minHeight: 58, justifyContent: 'center', borderWidth: 1, borderColor: '#D1D5DB', borderRadius: 12, backgroundColor: '#FFFFFF', paddingHorizontal: 16 },
+  selectorText: { color: '#1F2937', fontSize: 18 },
+  selectorPlaceholder: { color: '#6B7280' },
+  newCategoryLink: { marginTop: 8, alignSelf: 'flex-start' },
+  newCategoryLinkText: { color: '#2563EB', fontSize: 15, fontWeight: '600' },
+  /* Modal */
+  modalOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' },
+  modalContent: { maxHeight: '60%', borderTopLeftRadius: 20, borderTopRightRadius: 20, backgroundColor: '#FFFFFF', paddingBottom: 32 },
+  modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 20, borderBottomWidth: 1, borderBottomColor: '#E5E7EB' },
+  modalTitle: { color: '#1F2937', fontSize: 22, fontWeight: '700' },
+  modalClose: { color: '#2563EB', fontSize: 17, fontWeight: '600' },
+  modalItem: { paddingVertical: 16, paddingHorizontal: 20 },
+  modalItemActive: { backgroundColor: '#EFF6FF' },
+  modalItemText: { color: '#1F2937', fontSize: 18 },
+  modalItemTextActive: { color: '#2563EB', fontWeight: '700' },
+  modalSeparator: { height: 1, backgroundColor: '#F3F4F6' },
+  modalEmpty: { alignItems: 'center', padding: 32 },
+  modalEmptyText: { color: '#6B7280', fontSize: 17, textAlign: 'center' },
+  modalAddButton: { minHeight: 48, marginTop: 16, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: '#2563EB', paddingHorizontal: 24 },
+  modalAddButtonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '600' },
 });

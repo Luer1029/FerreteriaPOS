@@ -10,8 +10,9 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-
+import { useAuth } from '../context/AuthContext';
 import { useProducts } from '../context/ProductsContext';
+import { useSettings } from '../context/SettingsContext';
 import type { Product } from '../types/product';
 import type { RootStackParamList } from '../types/navigation';
 type Props = NativeStackScreenProps<RootStackParamList, 'Inventory'>;
@@ -19,20 +20,23 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Inventory'>;
 type InventoryFilter = 'all' | 'low' | 'out';
 
 export function InventoryScreen({ navigation }: Props) {
+  const { can } = useAuth();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<InventoryFilter>("all");
   const { width } = useWindowDimensions();
   const { products, loading, error, refreshProducts } = useProducts();
+  const { settings } = useSettings();
   const isWideTablet = width >= 900;
+  const lowStockLimit = settings.lowStockLimit;
 
   const statistics = useMemo(() => {
     return {
       totalProducts: products.length,
       totalUnits: products.reduce((total, product) => total + product.stock, 0),
-      lowStock: products.filter((product) => product.stock >= 1 && product.stock <= 5).length,
+      lowStock: products.filter((product) => product.stock >= 1 && product.stock <= lowStockLimit).length,
       outOfStock: products.filter((product) => product.stock === 0).length,
     };
-  }, [products]);
+  }, [products, lowStockLimit]);
 
   const searchedProducts = useMemo(() => {
     const query = search.trim().toLocaleLowerCase("es-MX");
@@ -47,19 +51,19 @@ export function InventoryScreen({ navigation }: Props) {
 
   const filteredProducts = useMemo(() => {
     if (filter === "low") {
-      return searchedProducts.filter((product) => product.stock >= 1 && product.stock <= 5);
+      return searchedProducts.filter((product) => product.stock >= 1 && product.stock <= lowStockLimit);
     }
     if (filter === "out") {
       return searchedProducts.filter((product) => product.stock === 0);
     }
     return searchedProducts;
-  }, [filter, searchedProducts]);
+  }, [filter, searchedProducts, lowStockLimit]);
 
   const sortedProducts = useMemo(() => {
     return [...filteredProducts].sort((first, second) =>
-      getStockPriority(first.stock) - getStockPriority(second.stock),
+      getStockPriority(first.stock, lowStockLimit) - getStockPriority(second.stock, lowStockLimit),
     );
-  }, [filteredProducts]);
+  }, [filteredProducts, lowStockLimit]);
 
   if (loading) {
     return (
@@ -124,7 +128,7 @@ export function InventoryScreen({ navigation }: Props) {
             </View>
           </View>
         }
-        renderItem={({ item }) => <InventoryRow product={item} onAdjust={() => navigation.navigate("AdjustStock", { productId: item.id })} />}
+        renderItem={({ item }) => <InventoryRow lowStockLimit={lowStockLimit} product={item} onAdjust={() => navigation.navigate("AdjustStock", { productId: item.id })} canAdjust={can('adjust_inventory')} />}
         showsVerticalScrollIndicator={false}
         style={styles.list}
       />
@@ -132,15 +136,15 @@ export function InventoryScreen({ navigation }: Props) {
   );
 }
 
-function getStockPriority(stock: number) {
+function getStockPriority(stock: number, lowStockLimit: number) {
   if (stock === 0) return 0;
-  if (stock >= 1 && stock <= 5) return 1;
+  if (stock >= 1 && stock <= lowStockLimit) return 1;
   return 2;
 }
 
-function getStockStatus(stock: number) {
+function getStockStatus(stock: number, lowStockLimit: number) {
   if (stock === 0) return "Agotado";
-  if (stock >= 1 && stock <= 5) return "Stock bajo";
+  if (stock >= 1 && stock <= lowStockLimit) return "Stock bajo";
   return "Disponible";
 }
 
@@ -168,8 +172,8 @@ function FilterButton({ active, label, onPress }: { active: boolean; label: stri
   );
 }
 
-function InventoryRow({ product, onAdjust }: { product: Product; onAdjust: () => void }) {
-  const status = getStockStatus(product.stock);
+function InventoryRow({ lowStockLimit, product, onAdjust, canAdjust }: { lowStockLimit: number; product: Product; onAdjust: () => void; canAdjust: boolean }) {
+  const status = getStockStatus(product.stock, lowStockLimit);
   return (
     <View style={styles.productCard}>
       <View style={styles.productInformation}>
@@ -188,12 +192,14 @@ function InventoryRow({ product, onAdjust }: { product: Product; onAdjust: () =>
           </Text>
         </View>
       </View>
-      <Pressable
-        accessibilityRole="button"
-        onPress={onAdjust}
-        style={({ pressed }) => [styles.adjustButton, pressed && styles.buttonPressed]}>
-        <Text style={styles.adjustButtonText}>Ajustar existencia</Text>
-      </Pressable>
+      {canAdjust && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={onAdjust}
+          style={({ pressed }) => [styles.adjustButton, pressed && styles.buttonPressed]}>
+          <Text style={styles.adjustButtonText}>Ajustar existencia</Text>
+        </Pressable>
+      )}
     </View>
   );
 }

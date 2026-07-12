@@ -76,7 +76,10 @@ function MovementRow({ movement }: { movement: InventoryMovement }) {
       <Text style={styles.detail}>Existencia anterior: {movement.previousStock}</Text>
       <Text style={styles.detail}>Existencia nueva: {movement.newStock}</Text>
       <Text style={styles.reason}>Motivo: {movement.reason}</Text>
-      <Text style={styles.date}>{new Date(movement.createdAt).toLocaleString("es-MX")}</Text>
+      <View style={styles.footer}>
+        <Text style={styles.date}>{new Date(movement.createdAt).toLocaleString("es-MX")}</Text>
+        {movement.userName && <Text style={styles.user}>Por: {movement.userName}</Text>}
+      </View>
     </View>
   );
 }
@@ -99,7 +102,9 @@ const styles = StyleSheet.create({
   typeLabel: { color: "#2563EB", fontSize: 17, fontWeight: "700" },
   detail: { marginTop: 8, color: "#4B5563", fontSize: 16 },
   reason: { marginTop: 12, color: "#374151", fontSize: 17, fontWeight: "600" },
-  date: { marginTop: 10, color: "#6B7280", fontSize: 15 },
+  footer: { marginTop: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  date: { color: "#6B7280", fontSize: 15 },
+  user: { color: "#6B7280", fontSize: 14, fontStyle: 'italic' },
   emptyText: { marginTop: 40, color: "#6B7280", fontSize: 18, textAlign: "center" },
   statusContainer: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#EEF0F3", padding: 32 },
   statusText: { marginTop: 14, color: "#4B5563", fontSize: 18 },

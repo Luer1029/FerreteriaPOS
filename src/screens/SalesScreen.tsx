@@ -1,9 +1,11 @@
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
-
+import { useAuth } from '../context/AuthContext';
 import { useProducts } from "../context/ProductsContext";
 import { useSales } from "../context/SalesContext";
+import { useCustomers } from "../context/CustomersContext";
+import { useCashRegister } from "../context/CashRegisterContext";
 import type { CartItem } from "../types/cart";
 import type { Product } from "../types/product";
 import type { RootStackParamList } from "../types/navigation";
@@ -11,11 +13,17 @@ import type { RootStackParamList } from "../types/navigation";
 type Props = NativeStackScreenProps<RootStackParamList, "Sales">;
 
 export function SalesScreen({ navigation }: Props) {
+  const { can } = useAuth();
   const [search, setSearch] = useState("");
   const { width } = useWindowDimensions();
   const { products, loading, error, refreshProducts } = useProducts();
-  const { cart, addToCart, increaseQuantity, decreaseQuantity, removeFromCart, clearCart } = useSales();
+  const { cart, selectedCustomer, addToCart, increaseQuantity, decreaseQuantity, removeFromCart, clearCart, selectCustomer } = useSales();
+  const { activeCustomers } = useCustomers();
+  const { currentSession } = useCashRegister();
   const isWide = width >= 900;
+  
+  const [showCustomerModal, setShowCustomerModal] = useState(false);
+  const [customerSearch, setCustomerSearch] = useState('');
 
   const availableProducts = useMemo(() => {
     const query = search.trim().toLocaleLowerCase("es-MX");
@@ -27,6 +35,16 @@ export function SalesScreen({ navigation }: Props) {
     const subtotal = cart.reduce((total, item) => total + item.unitPrice * item.quantity, 0);
     return { differentProducts: cart.length, totalUnits, subtotal, total: subtotal };
   }, [cart]);
+
+  const filteredCustomers = useMemo(() => {
+    const query = customerSearch.trim().toLowerCase();
+    return activeCustomers.filter(c => 
+      !query || 
+      c.name.toLowerCase().includes(query) || 
+      (c.phone && c.phone.includes(query)) ||
+      (c.taxId && c.taxId.toLowerCase().includes(query))
+    );
+  }, [activeCustomers, customerSearch]);
 
   const handleAdd = (product: Product) => {
     if (!addToCart(product)) Alert.alert("No hay suficiente existencia disponible");
@@ -50,7 +68,18 @@ export function SalesScreen({ navigation }: Props) {
     <View style={styles.container}>
       <View style={[styles.content, isWide ? styles.contentWide : styles.contentNarrow]}>
         <View style={styles.section}>
-          <Text style={styles.title}>Nueva venta</Text>
+          <View style={styles.headerRow}>
+            <Text style={styles.title}>Nueva venta</Text>
+            <Pressable 
+              style={styles.customerSelector} 
+              onPress={() => setShowCustomerModal(true)}
+            >
+              <Text style={styles.customerSelectorText} numberOfLines={1}>
+                {selectedCustomer ? selectedCustomer.name : 'Público general'}
+              </Text>
+              <Text style={styles.customerSelectorSub}>Tocar para cambiar</Text>
+            </Pressable>
+          </View>
           <TextInput accessibilityLabel="Buscar productos" onChangeText={setSearch} placeholder="Buscar por nombre, código de barras o categoría" placeholderTextColor="#6B7280" style={styles.searchInput} value={search} />
           <Text style={styles.foundText}>{availableProducts.length} productos encontrados</Text>
           {loading ? (
@@ -58,7 +87,7 @@ export function SalesScreen({ navigation }: Props) {
           ) : error ? (
             <View style={styles.centered}><Text style={styles.errorText}>{error}</Text><Pressable onPress={() => { void refreshProducts(); }} style={styles.retryButton}><Text style={styles.retryText}>Reintentar</Text></Pressable></View>
           ) : (
-            <FlatList style={styles.flexList} contentContainerStyle={styles.listContent} data={availableProducts} ItemSeparatorComponent={() => <View style={styles.separator} />} keyExtractor={(product) => product.id} ListEmptyComponent={<Text style={styles.emptyText}>No hay productos disponibles</Text>} renderItem={({ item }) => <ProductRow product={item} onAdd={() => handleAdd(item)} />} />
+            <FlatList style={styles.flexList} contentContainerStyle={styles.listContent} data={availableProducts} ItemSeparatorComponent={() => <View style={styles.separator} />} keyExtractor={(product) => product.id} ListEmptyComponent={<Text style={styles.emptyText}>No hay productos disponibles</Text>} renderItem={({ item }) => <ProductRow product={item} onAdd={() => handleAdd(item)} canAdd={can('register_sales')} />} />
           )}
         </View>
 
@@ -71,17 +100,68 @@ export function SalesScreen({ navigation }: Props) {
             <SummaryRow label="Total de unidades" value={totals.totalUnits.toString()} />
             <SummaryRow label="Subtotal" value={`$${totals.subtotal.toFixed(2)}`} />
             <SummaryRow emphasized label="Total" value={`$${totals.total.toFixed(2)}`} />
-            <Pressable accessibilityRole="button" onPress={charge} style={styles.chargeButton}><Text style={styles.chargeText}>Cobrar</Text></Pressable>
+            
+            {!currentSession ? (
+              <View style={styles.noSessionContainer}>
+                <Text style={styles.noSessionText}>Abre la caja para registrar ventas</Text>
+                <Pressable onPress={() => navigation.navigate('CashRegister')} style={styles.goToCashButton}>
+                  <Text style={styles.goToCashText}>Ir a Caja</Text>
+                </Pressable>
+              </View>
+            ) : can('register_sales') ? (
+              <Pressable accessibilityRole="button" onPress={charge} style={styles.chargeButton}><Text style={styles.chargeText}>Cobrar</Text></Pressable>
+            ) : null}
           </View>
         </View>
       </View>
+
+      {showCustomerModal && (
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Seleccionar Cliente</Text>
+              <Pressable onPress={() => setShowCustomerModal(false)}>
+                <Text style={styles.closeModalText}>Cerrar</Text>
+              </Pressable>
+            </View>
+            <TextInput 
+              style={styles.modalSearch} 
+              placeholder="Buscar cliente..." 
+              value={customerSearch}
+              onChangeText={setCustomerSearch}
+            />
+            <FlatList
+              data={filteredCustomers}
+              keyExtractor={item => item.id}
+              style={styles.customerList}
+              ListHeaderComponent={
+                <Pressable 
+                  style={styles.customerRow} 
+                  onPress={() => { selectCustomer(null); setShowCustomerModal(false); }}
+                >
+                  <Text style={styles.customerRowName}>Público general</Text>
+                </Pressable>
+              }
+              renderItem={({ item }) => (
+                <Pressable 
+                  style={styles.customerRow} 
+                  onPress={() => { selectCustomer(item); setShowCustomerModal(false); }}
+                >
+                  <Text style={styles.customerRowName}>{item.name}</Text>
+                  {item.phone ? <Text style={styles.customerRowInfo}>{item.phone}</Text> : null}
+                </Pressable>
+              )}
+            />
+          </View>
+        </View>
+      )}
     </View>
   );
 }
 
-function ProductRow({ product, onAdd }: { product: Product; onAdd: () => void }) {
+function ProductRow({ product, onAdd, canAdd }: { product: Product; onAdd: () => void; canAdd: boolean }) {
   return (
-    <View style={styles.card}><View style={styles.cardInformation}><Text style={styles.productName}>{product.name}</Text><Text style={styles.category}>{product.category}</Text><Text style={styles.detail}>Código: {product.barcode}</Text><View style={styles.productValues}><Text style={styles.price}>${product.price.toFixed(2)}</Text><Text style={styles.stock}>Existencia: {product.stock}</Text></View></View><Pressable accessibilityRole="button" onPress={onAdd} style={styles.addButton}><Text style={styles.addText}>Agregar</Text></Pressable></View>
+    <View style={styles.card}><View style={styles.cardInformation}><Text style={styles.productName}>{product.name}</Text><Text style={styles.category}>{product.category}</Text><Text style={styles.detail}>Código: {product.barcode}</Text><View style={styles.productValues}><Text style={styles.price}>${product.price.toFixed(2)}</Text><Text style={styles.stock}>Existencia: {product.stock}</Text></View></View>{canAdd && <Pressable accessibilityRole="button" onPress={onAdd} style={styles.addButton}><Text style={styles.addText}>Agregar</Text></Pressable>}</View>
   );
 }
 
@@ -102,6 +182,10 @@ const styles = StyleSheet.create({
   contentNarrow: { flexDirection: "column" },
   section: { flex: 1, minHeight: 300, borderRadius: 16, backgroundColor: "#FFFFFF", padding: 22 },
   title: { color: "#1F2937", fontSize: 32, fontWeight: "700" },
+  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  customerSelector: { backgroundColor: '#F3F4F6', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, maxWidth: 200 },
+  customerSelectorText: { fontSize: 16, fontWeight: '600', color: '#1F2937' },
+  customerSelectorSub: { fontSize: 12, color: '#6B7280' },
   sectionTitle: { color: "#1F2937", fontSize: 25, fontWeight: "700" },
   searchInput: { minHeight: 56, marginTop: 18, borderWidth: 1, borderColor: "#D1D5DB", borderRadius: 10, color: "#1F2937", fontSize: 17, paddingHorizontal: 16 },
   foundText: { marginVertical: 12, color: "#6B7280", fontSize: 16 },
@@ -141,4 +225,18 @@ const styles = StyleSheet.create({
   totalText: { color: "#1F2937", fontSize: 21, fontWeight: "700" },
   chargeButton: { minHeight: 60, marginTop: 18, alignItems: "center", justifyContent: "center", borderRadius: 12, backgroundColor: "#15803D" },
   chargeText: { color: "#FFFFFF", fontSize: 20, fontWeight: "700" },
+  noSessionContainer: { marginTop: 18, alignItems: "center", gap: 12, backgroundColor: "#FEF2F2", padding: 16, borderRadius: 12 },
+  noSessionText: { color: "#B91C1C", fontSize: 17, fontWeight: "600", textAlign: "center" },
+  goToCashButton: { minHeight: 48, minWidth: 140, alignItems: "center", justifyContent: "center", borderRadius: 10, backgroundColor: "#B91C1C" },
+  goToCashText: { color: "#FFFFFF", fontSize: 17, fontWeight: "700" },
+  modalOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', zIndex: 1000 },
+  modalContent: { backgroundColor: '#FFFFFF', borderRadius: 12, width: '90%', maxWidth: 500, maxHeight: '80%', padding: 20 },
+  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+  modalTitle: { fontSize: 20, fontWeight: '700', color: '#111827' },
+  closeModalText: { fontSize: 16, color: '#2563EB', fontWeight: '600' },
+  modalSearch: { borderWidth: 1, borderColor: '#D1D5DB', borderRadius: 8, padding: 12, fontSize: 16, marginBottom: 16 },
+  customerList: { flexGrow: 0 },
+  customerRow: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#F3F4F6' },
+  customerRowName: { fontSize: 16, fontWeight: '600', color: '#1F2937' },
+  customerRowInfo: { fontSize: 14, color: '#6B7280', marginTop: 4 },
 });

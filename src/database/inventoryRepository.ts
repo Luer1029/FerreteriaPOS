@@ -13,6 +13,8 @@ type MovementRow = {
   new_stock: number;
   reason: string;
   created_at: string;
+  user_id?: string | null;
+  user_name?: string | null;
 };
 
 type ProductStockRow = { id: string; name: string; stock: number };
@@ -28,13 +30,15 @@ function toMovement(row: MovementRow): InventoryMovement {
     newStock: Number(row.new_stock),
     reason: row.reason,
     createdAt: row.created_at,
+    userId: row.user_id,
+    userName: row.user_name,
   };
 }
 
 async function insertMovement(database: SQLiteDatabase, movement: InventoryMovement): Promise<void> {
   await database.runAsync(
-    'INSERT INTO inventory_movements (id, product_id, product_name, movement_type, quantity, previous_stock, new_stock, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [movement.id, movement.productId, movement.productName, movement.type, movement.quantity, movement.previousStock, movement.newStock, movement.reason, movement.createdAt],
+    'INSERT INTO inventory_movements (id, product_id, product_name, movement_type, quantity, previous_stock, new_stock, reason, created_at, user_id, user_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [movement.id, movement.productId, movement.productName, movement.type, movement.quantity, movement.previousStock, movement.newStock, movement.reason, movement.createdAt, movement.userId || null, movement.userName || null],
   );
 }
 
@@ -75,7 +79,7 @@ export async function getInventoryMovementsByProduct(productId: string): Promise
   }
 }
 
-export async function adjustProductStock(productId: string, movementType: InventoryMovementType, quantity: number, reason: string): Promise<InventoryMovement> {
+export async function adjustProductStock(productId: string, movementType: InventoryMovementType, quantity: number, reason: string, userId?: string, userName?: string): Promise<InventoryMovement> {
   try {
     if (!Number.isInteger(quantity)) throw new Error("La cantidad debe ser un número entero.");
     if ((movementType === "entry" || movementType === "exit") && quantity <= 0) throw new Error("La cantidad debe ser mayor que 0.");
@@ -113,6 +117,8 @@ export async function adjustProductStock(productId: string, movementType: Invent
         newStock,
         reason: reason.trim(),
         createdAt: now,
+        userId,
+        userName,
       };
 
       await transaction.runAsync(
