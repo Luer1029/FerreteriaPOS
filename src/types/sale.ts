@@ -31,6 +31,7 @@ export interface SaleItem {
   unitCost: number;
   totalCost: number;
   profit: number;
+  unitCode?: any;
 }
 
 export interface CreateSaleInput {

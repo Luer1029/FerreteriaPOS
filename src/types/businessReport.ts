@@ -22,6 +22,7 @@ export interface TopSellingProduct {
   revenue: number;
   cost: number;
   profit: number;
+  unitCode?: any;
 }
 
 export interface LowMovementProduct {
@@ -31,4 +32,5 @@ export interface LowMovementProduct {
   stock: number;
   unitsSold: number;
   lastSaleAt: string | null;
+  unitCode?: any;
 }

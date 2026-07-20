@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { getTicketData, printSaleTicket, shareSaleTicketPdf } from '../services/ticketService';
 import type { TicketData } from '../types/ticket';
 import type { RootStackParamList } from '../types/navigation';
+import { formatQuantity } from '../utils/quantity';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'TicketPreview'>;
 
@@ -101,7 +102,7 @@ export function TicketPreviewScreen({ route, navigation }: Props) {
           <View style={styles.items}>
             {data.items.map((item, index) => (
               <View key={index} style={styles.itemRow}>
-                <Text style={styles.itemName}>{item.quantity} x {item.name}</Text>
+                <Text style={styles.itemName}>{formatQuantity(item.quantity, item.unitCode)} x {item.name}</Text>
                 <View style={styles.itemDetails}>
                   <Text style={styles.itemPrice}>{currencySymbol}{item.unitPrice.toFixed(2)} c/u</Text>
                   <Text style={styles.itemSubtotal}>{currencySymbol}{item.subtotal.toFixed(2)}</Text>

@@ -3,6 +3,7 @@ import type { CreateSaleReturnInput, SaleReturn, SaleReturnItem } from '../types
 import { getCashSessionSummary } from './cashRegisterRepository';
 import type { Sale, SaleItem } from '../types/sale';
 import { getSaleById } from './salesRepository';
+import { getUnit } from '../constants/unitsOfMeasure';
 
 export interface ReturnableItem extends SaleItem {
   returnedQuantity: number;
@@ -103,8 +104,8 @@ export async function createSaleReturn(input: CreateSaleReturnInput, userName: s
     let totalRefund = 0;
 
     for (const inputItem of input.items) {
-      if (inputItem.quantity <= 0 || !Number.isInteger(inputItem.quantity)) {
-        throw new Error('La cantidad a devolver debe ser un entero mayor que 0.');
+      if (inputItem.quantity <= 0) {
+        throw new Error('La cantidad a devolver debe ser mayor que 0.');
       }
 
       const saleItem = await db.getFirstAsync<any>(
@@ -114,6 +115,13 @@ export async function createSaleReturn(input: CreateSaleReturnInput, userName: s
 
       if (!saleItem) {
         throw new Error(`Artículo ${inputItem.saleItemId} no encontrado en la venta.`);
+      }
+
+      const product = await db.getFirstAsync<any>('SELECT unit_code FROM products WHERE id = ?', [saleItem.product_id]);
+      const unit = product ? getUnit(product.unit_code) : getUnit('piece');
+
+      if (!unit.allowsDecimals && !Number.isInteger(inputItem.quantity)) {
+        throw new Error(`El producto ${saleItem.product_name} solo permite devolver cantidades enteras.`);
       }
 
       const returnedSoFar = await getReturnedQuantityBySaleItemId(saleItem.id);

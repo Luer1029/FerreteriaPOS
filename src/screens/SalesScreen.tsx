@@ -6,9 +6,10 @@ import { useProducts } from "../context/ProductsContext";
 import { useSales } from "../context/SalesContext";
 import { useCustomers } from "../context/CustomersContext";
 import { useCashRegister } from "../context/CashRegisterContext";
-import type { CartItem } from "../types/cart";
 import type { Product } from "../types/product";
+import type { CartItem } from "../types/cart";
 import type { RootStackParamList } from "../types/navigation";
+import { formatQuantity, normalizeQuantity } from '../utils/quantity';
 
 type Props = NativeStackScreenProps<RootStackParamList, "Sales">;
 
@@ -17,7 +18,7 @@ export function SalesScreen({ navigation }: Props) {
   const [search, setSearch] = useState("");
   const { width } = useWindowDimensions();
   const { products, loading, error, refreshProducts } = useProducts();
-  const { cart, selectedCustomer, addToCart, increaseQuantity, decreaseQuantity, removeFromCart, clearCart, selectCustomer } = useSales();
+  const { cart, selectedCustomer, addToCart, increaseQuantity, decreaseQuantity, setQuantity, removeFromCart, clearCart, selectCustomer } = useSales();
   const { activeCustomers } = useCustomers();
   const { currentSession } = useCashRegister();
   const isWide = width >= 900;
@@ -93,7 +94,7 @@ export function SalesScreen({ navigation }: Props) {
 
         <View style={styles.section}>
           <View style={styles.cartHeader}><Text style={styles.sectionTitle}>Carrito de venta</Text><Pressable disabled={cart.length === 0} onPress={confirmClearCart} style={styles.clearButton}><Text style={styles.clearText}>Vaciar carrito</Text></Pressable></View>
-          <FlatList style={styles.flexList} contentContainerStyle={styles.listContent} data={cart} ItemSeparatorComponent={() => <View style={styles.separator} />} keyExtractor={(item) => item.productId} ListEmptyComponent={<Text style={styles.emptyText}>No hay productos en la venta</Text>} renderItem={({ item }) => <CartRow item={item} onDecrease={() => decreaseQuantity(item.productId)} onIncrease={() => handleIncrease(item)} onRemove={() => removeFromCart(item.productId)} />} />
+          <FlatList style={styles.flexList} contentContainerStyle={styles.listContent} data={cart} ItemSeparatorComponent={() => <View style={styles.separator} />} keyExtractor={(item) => item.productId} ListEmptyComponent={<Text style={styles.emptyText}>No hay productos en la venta</Text>} renderItem={({ item }) => <CartRow item={item} onDecrease={() => decreaseQuantity(item.productId)} onIncrease={() => handleIncrease(item)} onRemove={() => removeFromCart(item.productId)} onChangeQuantity={(qty) => setQuantity(item.productId, qty)} />} />
 
           <View style={styles.summary}>
             <SummaryRow label="Productos diferentes" value={totals.differentProducts.toString()} />
@@ -161,13 +162,36 @@ export function SalesScreen({ navigation }: Props) {
 
 function ProductRow({ product, onAdd, canAdd }: { product: Product; onAdd: () => void; canAdd: boolean }) {
   return (
-    <View style={styles.card}><View style={styles.cardInformation}><Text style={styles.productName}>{product.name}</Text><Text style={styles.category}>{product.category}</Text><Text style={styles.detail}>Código: {product.barcode}</Text><View style={styles.productValues}><Text style={styles.price}>${product.price.toFixed(2)}</Text><Text style={styles.stock}>Existencia: {product.stock}</Text></View></View>{canAdd && <Pressable accessibilityRole="button" onPress={onAdd} style={styles.addButton}><Text style={styles.addText}>Agregar</Text></Pressable>}</View>
+    <View style={styles.card}><View style={styles.cardInformation}><Text style={styles.productName}>{product.name}</Text><Text style={styles.category}>{product.category}</Text><Text style={styles.detail}>Código: {product.barcode}</Text><View style={styles.productValues}><Text style={styles.price}>${product.price.toFixed(2)}</Text><Text style={styles.stock}>Existencia: {formatQuantity(product.stock, product.unitCode)}</Text></View></View>{canAdd && <Pressable accessibilityRole="button" onPress={onAdd} style={styles.addButton}><Text style={styles.addText}>Agregar</Text></Pressable>}</View>
   );
 }
 
-function CartRow({ item, onDecrease, onIncrease, onRemove }: { item: CartItem; onDecrease: () => void; onIncrease: () => void; onRemove: () => void }) {
+function CartRow({ item, onDecrease, onIncrease, onRemove, onChangeQuantity }: { item: any; onDecrease: () => void; onIncrease: () => void; onRemove: () => void; onChangeQuantity: (qty: number) => void }) {
+  const [editingQuantity, setEditingQuantity] = useState(item.quantity.toString());
+  
   return (
-    <View style={styles.cartCard}><Text style={styles.productName}>{item.name}</Text><Text style={styles.detail}>Precio unitario: ${item.unitPrice.toFixed(2)}</Text><Text style={styles.subtotal}>Subtotal: ${(item.unitPrice * item.quantity).toFixed(2)}</Text><View style={styles.quantityRow}><Pressable onPress={onDecrease} style={styles.quantityButton}><Text style={styles.quantityButtonText}>−</Text></Pressable><Text style={styles.quantity}>{item.quantity}</Text><Pressable onPress={onIncrease} style={styles.quantityButton}><Text style={styles.quantityButtonText}>+</Text></Pressable><Pressable onPress={onRemove} style={styles.removeButton}><Text style={styles.removeText}>Eliminar</Text></Pressable></View></View>
+    <View style={styles.cartCard}>
+      <Text style={styles.productName}>{item.name}</Text>
+      <Text style={styles.detail}>Precio: ${item.unitPrice.toFixed(2)}</Text>
+      <Text style={styles.subtotal}>Subtotal: ${(item.unitPrice * item.quantity).toFixed(2)}</Text>
+      <View style={styles.quantityRow}>
+        <Pressable onPress={onDecrease} style={styles.quantityButton}><Text style={styles.quantityButtonText}>−</Text></Pressable>
+        <TextInput
+          style={styles.quantityInput}
+          keyboardType="decimal-pad"
+          value={editingQuantity}
+          onChangeText={setEditingQuantity}
+          onBlur={() => {
+            const parsed = normalizeQuantity(editingQuantity);
+            if (parsed > 0) onChangeQuantity(parsed);
+            setEditingQuantity(parsed > 0 ? parsed.toString() : item.quantity.toString());
+          }}
+        />
+        <Text style={styles.unitAbbr}>{formatQuantity(1, item.unitCode).replace(/[\d\.\s]/g, '')}</Text>
+        <Pressable onPress={onIncrease} style={styles.quantityButton}><Text style={styles.quantityButtonText}>+</Text></Pressable>
+        <Pressable onPress={onRemove} style={styles.removeButton}><Text style={styles.removeText}>Eliminar</Text></Pressable>
+      </View>
+    </View>
   );
 }
 
@@ -215,7 +239,8 @@ const styles = StyleSheet.create({
   quantityRow: { marginTop: 12, flexDirection: "row", alignItems: "center", gap: 10 },
   quantityButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: "#E5E7EB" },
   quantityButtonText: { color: "#1F2937", fontSize: 24, fontWeight: "700" },
-  quantity: { minWidth: 30, color: "#1F2937", fontSize: 18, fontWeight: "700", textAlign: "center" },
+  quantityInput: { minWidth: 60, minHeight: 44, borderWidth: 1, borderColor: "#D1D5DB", borderRadius: 8, backgroundColor: "#FFFFFF", color: "#1F2937", fontSize: 18, fontWeight: "700", textAlign: "center", paddingHorizontal: 8 },
+  unitAbbr: { color: "#6B7280", fontSize: 16, fontWeight: "600", marginRight: 6 },
   removeButton: { minHeight: 44, marginLeft: "auto", justifyContent: "center", paddingHorizontal: 10 },
   removeText: { color: "#B91C1C", fontSize: 15, fontWeight: "700" },
   summary: { borderTopWidth: 1, borderTopColor: "#E5E7EB", paddingTop: 16 },

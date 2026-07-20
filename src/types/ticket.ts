@@ -33,6 +33,7 @@ export interface TicketSaleItem {
   unitPrice: number;
   quantity: number;
   subtotal: number;
+  unitCode?: any;
 }
 
 export interface TicketReturnSummary {

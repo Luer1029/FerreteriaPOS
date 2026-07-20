@@ -13,8 +13,9 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useProducts } from '../context/ProductsContext';
 import { useSettings } from '../context/SettingsContext';
-import type { Product } from '../types/product';
 import type { RootStackParamList } from '../types/navigation';
+import type { Product } from '../types/product';
+import { formatQuantity } from '../utils/quantity';
 type Props = NativeStackScreenProps<RootStackParamList, 'Inventory'>;
 
 type InventoryFilter = 'all' | 'low' | 'out';
@@ -181,7 +182,7 @@ function InventoryRow({ lowStockLimit, product, onAdjust, canAdjust }: { lowStoc
         <Text style={styles.category}>{product.category}</Text>
         <Text style={styles.detail}>Código: {product.barcode}</Text>
         <View style={styles.stockRow}>
-          <Text style={styles.stock}>Existencia actual: {product.stock}</Text>
+          <Text style={styles.stock}>Existencia actual: {formatQuantity(product.stock, product.unitCode)}</Text>
           <Text style={[
             styles.inventoryStatus,
             status === "Disponible" && styles.availableStatus,

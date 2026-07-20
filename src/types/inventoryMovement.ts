@@ -5,9 +5,9 @@ export interface InventoryMovement {
   productId: string;
   productName: string;
   type: InventoryMovementType;
-  quantity: number;
-  previousStock: number;
-  newStock: number;
+  quantity: number; // Puede ser decimal
+  previousStock: number; // Puede ser decimal
+  newStock: number; // Puede ser decimal
   reason: string;
   createdAt: string;
   userId?: string | null;

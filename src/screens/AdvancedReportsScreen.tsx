@@ -1,5 +1,5 @@
-import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
@@ -20,6 +20,7 @@ import {
 } from '../database/reportsRepository';
 import type { LowMovementProduct, ProfitSummary, TopSellingProduct } from '../types/businessReport';
 import type { RootStackParamList } from '../types/navigation';
+import { formatQuantity } from '../utils/quantity';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'AdvancedReports'>;
 
@@ -50,7 +51,7 @@ function getStartOfToday(): Date {
 
 export function AdvancedReportsScreen({ navigation }: Props) {
   const [dateFilter, setDateFilter] = useState<DateFilter>('today');
-  
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -248,7 +249,7 @@ export function AdvancedReportsScreen({ navigation }: Props) {
                 </View>
                 <View style={styles.barContainer}>
                   <View style={[styles.barFill, { width: `${widthPct}%`, backgroundColor: '#3B82F6' }]} />
-                  <Text style={styles.barLabel}>{p.unitsSold} und.</Text>
+                  <Text style={styles.barLabel}>{formatQuantity(p.unitsSold, p.unitCode)}</Text>
                 </View>
               </View>
             );
@@ -274,7 +275,7 @@ export function AdvancedReportsScreen({ navigation }: Props) {
                 </View>
                 <View style={styles.barContainer}>
                   <View style={[styles.barFill, { width: `${widthPct}%`, backgroundColor: '#F59E0B' }]} />
-                  <Text style={styles.barLabel}>{p.stock} en stock</Text>
+                  <Text style={styles.barLabel}>{formatQuantity(p.stock, p.unitCode)} en stock</Text>
                 </View>
               </View>
             );
@@ -322,18 +323,18 @@ const styles = StyleSheet.create({
   errorText: { fontSize: 18, color: '#B91C1C', marginBottom: 16, textAlign: 'center' },
   retryBtn: { backgroundColor: '#2563EB', paddingHorizontal: 24, paddingVertical: 12, borderRadius: 8 },
   retryBtnText: { color: '#FFFFFF', fontWeight: '600', fontSize: 16 },
-  
+
   title: { fontSize: 32, fontWeight: '700', color: '#1F2937', marginBottom: 24 },
-  
+
   filtersContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 24 },
   filterChip: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#D1D5DB' },
   filterChipActive: { backgroundColor: '#EFF6FF', borderColor: '#2563EB' },
   filterChipText: { fontSize: 14, color: '#4B5563', fontWeight: '600' },
   filterChipTextActive: { color: '#2563EB' },
-  
+
   warningBox: { backgroundColor: '#FEF3C7', padding: 16, borderRadius: 12, marginBottom: 24, borderWidth: 1, borderColor: '#F59E0B' },
   warningText: { color: '#92400E', fontSize: 15, fontWeight: '600' },
-  
+
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, marginBottom: 32 },
   card: { flex: 1, minWidth: 200, backgroundColor: '#FFFFFF', padding: 20, borderRadius: 12, elevation: 1 },
   cardValue: { fontSize: 28, fontWeight: '700', color: '#1F2937' },
@@ -342,16 +343,16 @@ const styles = StyleSheet.create({
   cardValueSuccess: { fontSize: 28, fontWeight: '700', color: '#059669' },
   cardValuePrimary: { fontSize: 28, fontWeight: '700', color: '#7C3AED' },
   cardLabel: { fontSize: 15, color: '#6B7280', marginTop: 8 },
-  
+
   section: { backgroundColor: '#FFFFFF', padding: 24, borderRadius: 16, marginBottom: 24, elevation: 1 },
   sectionTitle: { fontSize: 22, fontWeight: '700', color: '#1F2937', marginBottom: 20 },
-  
+
   paymentRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
   paymentCol: { flex: 1, minWidth: 150, backgroundColor: '#F9FAFB', padding: 16, borderRadius: 12 },
   paymentLabel: { fontSize: 16, color: '#4B5563', fontWeight: '600', marginBottom: 8 },
   paymentValue: { fontSize: 24, color: '#1F2937', fontWeight: '700' },
   paymentCount: { fontSize: 14, color: '#6B7280', marginTop: 4 },
-  
+
   listItem: { marginBottom: 16 },
   listItemHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8, flexWrap: 'wrap', gap: 8 },
   listItemTitle: { fontSize: 16, fontWeight: '700', color: '#374151' },
@@ -359,7 +360,7 @@ const styles = StyleSheet.create({
   barContainer: { flexDirection: 'row', alignItems: 'center', height: 24, backgroundColor: '#F3F4F6', borderRadius: 12, overflow: 'hidden' },
   barFill: { height: '100%', borderRadius: 12 },
   barLabel: { position: 'absolute', right: 8, fontSize: 12, color: '#4B5563', fontWeight: '700' },
-  
+
   invRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, marginBottom: 16 },
   invRowSingle: { marginTop: 8, backgroundColor: '#F9FAFB', padding: 16, borderRadius: 12 },
   invCol: { flex: 1, minWidth: 200, backgroundColor: '#F9FAFB', padding: 16, borderRadius: 12 },
@@ -367,6 +368,6 @@ const styles = StyleSheet.create({
   invValue: { fontSize: 22, color: '#1F2937', fontWeight: '700' },
   invValueAccent: { fontSize: 22, color: '#2563EB', fontWeight: '700' },
   invValueSuccess: { fontSize: 24, color: '#059669', fontWeight: '700' },
-  
+
   emptyText: { color: '#6B7280', fontSize: 16, fontStyle: 'italic' }
 });

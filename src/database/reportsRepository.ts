@@ -103,11 +103,13 @@ export async function getTopSellingProductsByDateRange(startDate: string, endDat
          SUM(si.quantity) as unitsSold,
          SUM(si.subtotal) as revenue,
          SUM(si.total_cost) as cost,
-         SUM(si.profit) as profit
+         SUM(si.profit) as profit,
+         p.unit_code as unitCode
        FROM sale_items si
        INNER JOIN sales s ON s.id = si.sale_id
+       LEFT JOIN products p ON p.id = si.product_id
        WHERE s.created_at >= ? AND s.created_at <= ?
-       GROUP BY si.product_id, si.product_name, si.barcode
+       GROUP BY si.product_id, si.product_name, si.barcode, p.unit_code
        ORDER BY unitsSold DESC
        LIMIT 10`,
       [startDate, endDate]
@@ -131,11 +133,12 @@ export async function getLeastSellingProductsByDateRange(startDate: string, endD
          p.barcode as barcode,
          p.stock as stock,
          COALESCE(SUM(si.quantity), 0) as unitsSold,
-         MAX(s.created_at) as lastSaleAt
+         MAX(s.created_at) as lastSaleAt,
+         p.unit_code as unitCode
        FROM products p
        LEFT JOIN sale_items si ON p.id = si.product_id
        LEFT JOIN sales s ON si.sale_id = s.id AND s.created_at >= ? AND s.created_at <= ?
-       GROUP BY p.id, p.name, p.barcode, p.stock
+       GROUP BY p.id, p.name, p.barcode, p.stock, p.unit_code
        ORDER BY unitsSold ASC, p.stock DESC
        LIMIT 10`,
       [startDate, endDate]

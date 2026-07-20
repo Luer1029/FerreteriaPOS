@@ -1,3 +1,4 @@
+import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useState } from 'react';
 import {
@@ -13,12 +14,13 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
 
+import { UNITS_ARRAY, getUnit } from '../constants/unitsOfMeasure';
 import { useCategories } from '../context/CategoriesContext';
 import { useProducts } from '../context/ProductsContext';
 import { getProductByBarcode } from '../database/productRepository';
 import type { RootStackParamList } from '../types/navigation';
+import type { UnitCode } from '../types/unitOfMeasure';
 
 type Props = NativeStackScreenProps<RootStackParamList, "EditProduct">;
 
@@ -29,6 +31,9 @@ type FormValues = {
   price: string;
   stock: string;
   category: string;
+  unitCode: UnitCode;
+  minimumSaleQuantity: string;
+  quantityStep: string;
 };
 
 type FormErrors = Partial<Record<keyof FormValues, string>>;
@@ -46,10 +51,14 @@ export function EditProductScreen({ navigation, route }: Props) {
     price: product?.price.toString() ?? "",
     stock: product?.stock.toString() ?? "",
     category: product?.category ?? "",
+    unitCode: product?.unitCode ?? "piece",
+    minimumSaleQuantity: product?.minimumSaleQuantity?.toString() ?? "1",
+    quantityStep: product?.quantityStep?.toString() ?? "1",
   }));
   const [errors, setErrors] = useState<FormErrors>({});
   const [saving, setSaving] = useState(false);
   const [categoryModalVisible, setCategoryModalVisible] = useState(false);
+  const [unitModalVisible, setUnitModalVisible] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -86,6 +95,9 @@ export function EditProductScreen({ navigation, route }: Props) {
     const costPrice = values.costPrice.trim() ? Number(values.costPrice.replace(",", ".")) : 0;
     const stock = Number(values.stock);
     const barcode = values.barcode.trim();
+    const minSale = Number(values.minimumSaleQuantity.replace(",", "."));
+    const step = Number(values.quantityStep.replace(",", "."));
+    const unit = getUnit(values.unitCode);
 
     if (!values.name.trim()) nextErrors.name = "El nombre es obligatorio.";
     if (!barcode) nextErrors.barcode = "El código de barras es obligatorio.";
@@ -93,6 +105,18 @@ export function EditProductScreen({ navigation, route }: Props) {
     if (!values.price.trim() || !Number.isFinite(price) || price <= 0) nextErrors.price = "El precio debe ser mayor que 0.";
     if (!values.stock.trim() || !Number.isFinite(stock) || stock < 0) nextErrors.stock = "La existencia no puede ser negativa.";
     if (!values.category.trim()) nextErrors.category = "La categoría es obligatoria.";
+
+    if (!Number.isFinite(minSale) || minSale <= 0) {
+      nextErrors.minimumSaleQuantity = "Debe ser mayor que 0.";
+    } else if (!unit.allowsDecimals && !Number.isInteger(minSale)) {
+      nextErrors.minimumSaleQuantity = "Debe ser un número entero.";
+    }
+
+    if (!Number.isFinite(step) || step <= 0) {
+      nextErrors.quantityStep = "Debe ser mayor que 0.";
+    } else if (!unit.allowsDecimals && !Number.isInteger(step)) {
+      nextErrors.quantityStep = "Debe ser un número entero.";
+    }
 
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
@@ -115,6 +139,9 @@ export function EditProductScreen({ navigation, route }: Props) {
         costPrice,
         stock,
         category: values.category.trim(),
+        unitCode: values.unitCode,
+        minimumSaleQuantity: minSale,
+        quantityStep: step,
       });
 
       Alert.alert("Producto actualizado correctamente", "", [
@@ -172,11 +199,48 @@ export function EditProductScreen({ navigation, route }: Props) {
           )}
           <FormField
             error={errors.stock}
-            keyboardType="numeric"
+            keyboardType="decimal-pad"
             label="Existencia"
             onChangeText={(value) => updateValue("stock", value)}
             value={values.stock}
           />
+
+          {/* ── Unit selector ── */}
+          <View style={styles.field}>
+            <Text style={styles.label}>Unidad de venta</Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setUnitModalVisible(true)}
+              style={styles.selectorButton}>
+              <Text style={styles.selectorText}>
+                {getUnit(values.unitCode).name} ({getUnit(values.unitCode).abbreviation})
+              </Text>
+            </Pressable>
+            <Text style={styles.helperText}>
+              Ejemplo {getUnit(values.unitCode).allowsDecimals ? "Metro: Mínimo 0.1, incremento 0.1" : "Pieza: Mínimo 1, incremento 1"}
+            </Text>
+          </View>
+
+          <View style={{ flexDirection: 'row', gap: 16 }}>
+            <View style={{ flex: 1 }}>
+              <FormField
+                error={errors.minimumSaleQuantity}
+                keyboardType="decimal-pad"
+                label="Mínimo de venta"
+                onChangeText={(value) => updateValue("minimumSaleQuantity", value)}
+                value={values.minimumSaleQuantity}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <FormField
+                error={errors.quantityStep}
+                keyboardType="decimal-pad"
+                label="Incremento"
+                onChangeText={(value) => updateValue("quantityStep", value)}
+                value={values.quantityStep}
+              />
+            </View>
+          </View>
 
           {/* ── Category selector ── */}
           <View style={styles.field}>
@@ -261,6 +325,48 @@ export function EditProductScreen({ navigation, route }: Props) {
           </View>
         </View>
       </Modal>
+
+      {/* ── Unit picker modal ── */}
+      <Modal
+        animationType="slide"
+        onRequestClose={() => setUnitModalVisible(false)}
+        transparent
+        visible={unitModalVisible}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Seleccionar unidad</Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setUnitModalVisible(false)}
+                style={({ pressed }) => [pressed && styles.buttonPressed]}>
+                <Text style={styles.modalClose}>Cerrar</Text>
+              </Pressable>
+            </View>
+            <FlatList
+              data={UNITS_ARRAY}
+              ItemSeparatorComponent={() => <View style={styles.modalSeparator} />}
+              keyExtractor={(unit) => unit.code}
+              renderItem={({ item }) => (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setValues((curr) => ({
+                      ...curr,
+                      unitCode: item.code,
+                      minimumSaleQuantity: item.allowsDecimals ? '0.1' : '1',
+                      quantityStep: item.allowsDecimals ? '0.1' : '1'
+                    }));
+                    setUnitModalVisible(false);
+                  }}
+                  style={({ pressed }) => [styles.modalItem, values.unitCode === item.code && styles.modalItemActive, pressed && styles.buttonPressed]}>
+                  <Text style={[styles.modalItemText, values.unitCode === item.code && styles.modalItemTextActive]}>{item.name} ({item.abbreviation})</Text>
+                </Pressable>
+              )}
+            />
+          </View>
+        </View>
+      </Modal>
     </KeyboardAvoidingView>
   );
 }
@@ -303,6 +409,7 @@ const styles = StyleSheet.create({
   inputError: { borderColor: '#B91C1C' },
   errorText: { marginTop: 6, color: '#B91C1C', fontSize: 15 },
   warningText: { marginTop: 4, color: '#D97706', fontSize: 15, fontWeight: '600' },
+  helperText: { marginTop: 4, color: '#6B7280', fontSize: 14 },
   actions: { marginTop: 32, flexDirection: 'row', gap: 16 },
   saveButton: { flex: 1, minHeight: 58, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: '#2563EB', paddingHorizontal: 20 },
   saveButtonText: { color: '#FFFFFF', fontSize: 18, fontWeight: '700' },

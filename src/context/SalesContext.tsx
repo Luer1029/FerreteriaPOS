@@ -10,6 +10,7 @@ type SalesContextValue = {
   addToCart: (product: Product) => boolean;
   increaseQuantity: (productId: string) => boolean;
   decreaseQuantity: (productId: string) => void;
+  setQuantity: (productId: string, quantity: number) => boolean;
   removeFromCart: (productId: string) => void;
   clearCart: () => void;
   selectCustomer: (customer: Customer | null) => void;
@@ -27,32 +28,58 @@ export function SalesProvider({ children }: { children: ReactNode }) {
 
   const addToCart = (product: Product) => {
     const existing = cartRef.current.find((item) => item.productId === product.id);
-    if (existing && existing.quantity >= product.stock) return false;
+    const minQty = product.minimumSaleQuantity ?? 1;
+    const step = product.quantityStep ?? 1;
+
     if (existing) {
-      setCurrentCart(cartRef.current.map((item) => item.productId === product.id ? { ...item, quantity: item.quantity + 1, availableStock: product.stock } : item));
+      if (existing.quantity + step > product.stock) return false;
+      setCurrentCart(cartRef.current.map((item) => item.productId === product.id ? { ...item, quantity: item.quantity + step, availableStock: product.stock } : item));
     } else {
-      setCurrentCart([...cartRef.current, { productId: product.id, name: product.name, barcode: product.barcode, unitPrice: product.price, quantity: 1, availableStock: product.stock }]);
+      if (minQty > product.stock) return false;
+      setCurrentCart([...cartRef.current, { 
+        productId: product.id, 
+        name: product.name, 
+        barcode: product.barcode, 
+        unitPrice: product.price, 
+        quantity: minSaleQty(product), 
+        availableStock: product.stock,
+        unitCode: product.unitCode || 'piece',
+        minimumSaleQuantity: product.minimumSaleQuantity ?? 1,
+        quantityStep: product.quantityStep ?? 1
+      }]);
     }
     return true;
   };
+  
+  function minSaleQty(product: Product) {
+    return product.minimumSaleQuantity ?? 1;
+  }
 
   const increaseQuantity = (productId: string) => {
     const item = cartRef.current.find((current) => current.productId === productId);
-    if (!item || item.quantity >= item.availableStock) return false;
-    setCurrentCart(cartRef.current.map((currentItem) => currentItem.productId === productId ? { ...currentItem, quantity: currentItem.quantity + 1 } : currentItem));
+    if (!item || item.quantity + item.quantityStep > item.availableStock) return false;
+    setCurrentCart(cartRef.current.map((currentItem) => currentItem.productId === productId ? { ...currentItem, quantity: currentItem.quantity + currentItem.quantityStep } : currentItem));
     return true;
   };
 
   const decreaseQuantity = (productId: string) => {
-    setCurrentCart(cartRef.current.flatMap((item) => item.productId !== productId ? [item] : item.quantity <= 1 ? [] : [{ ...item, quantity: item.quantity - 1 }]));
+    setCurrentCart(cartRef.current.flatMap((item) => item.productId !== productId ? [item] : item.quantity - item.quantityStep < item.minimumSaleQuantity ? [] : [{ ...item, quantity: item.quantity - item.quantityStep }]));
   };
+
+  const setQuantity = (productId: string, quantity: number) => {
+    const item = cartRef.current.find((current) => current.productId === productId);
+    if (!item || quantity > item.availableStock || quantity < item.minimumSaleQuantity) return false;
+    setCurrentCart(cartRef.current.map((currentItem) => currentItem.productId === productId ? { ...currentItem, quantity } : currentItem));
+    return true;
+  };
+
   const removeFromCart = (productId: string) => setCurrentCart(cartRef.current.filter((item) => item.productId !== productId));
   const clearCart = () => {
     setCurrentCart([]);
     setSelectedCustomer(null);
   };
 
-  return <SalesContext.Provider value={{ cart, selectedCustomer, addToCart, increaseQuantity, decreaseQuantity, removeFromCart, clearCart, selectCustomer }}>{children}</SalesContext.Provider>;
+  return <SalesContext.Provider value={{ cart, selectedCustomer, addToCart, increaseQuantity, decreaseQuantity, setQuantity, removeFromCart, clearCart, selectCustomer }}>{children}</SalesContext.Provider>;
 }
 
 export function useSales() {

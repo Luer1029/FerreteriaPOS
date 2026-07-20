@@ -5,6 +5,7 @@ import { getStoreSettings } from '../database/settingsRepository';
 import { getReturnsBySaleId } from '../database/saleReturnRepository';
 import { getCreditSaleBySaleId } from '../database/customerCreditRepository';
 import type { TicketData } from '../types/ticket';
+import { formatQuantity } from '../utils/quantity';
 
 export function escapeHtml(unsafe: string): string {
   if (!unsafe) return '';
@@ -64,6 +65,7 @@ export async function getTicketData(saleId: string): Promise<TicketData> {
       unitPrice: item.unitPrice,
       quantity: item.quantity,
       subtotal: item.subtotal,
+      unitCode: item.unitCode,
     })),
     returns: {
       totalReturned,
@@ -204,7 +206,7 @@ export function generateTicketHtml(data: TicketData): string {
   for (const item of items) {
     html += `
       <div class="item-row">
-        <div class="item-name">${escapeHtml(item.quantity.toString())} x ${escapeHtml(item.name)}</div>
+        <div class="item-name">${escapeHtml(formatQuantity(item.quantity, item.unitCode))} x ${escapeHtml(item.name)}</div>
         <div class="item-details">
           <span>${currencySymbol}${item.unitPrice.toFixed(2)} c/u</span>
           <span>${currencySymbol}${item.subtotal.toFixed(2)}</span>

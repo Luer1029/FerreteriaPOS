@@ -1,16 +1,17 @@
 import type { CreateSaleInput, PaymentMethod, Sale, SaleItem } from '../types/sale';
 import { getDatabase, initializeDatabase } from './database';
+import { isValidQuantityForProduct } from '../utils/quantity';
 import { randomUUID } from 'expo-crypto';
 
 type ProductRow = { id: string; name: string; barcode: string; price: number; cost_price: number; stock: number };
 type SaleRow = { id: string; folio: string; subtotal: number; total: number; payment_method: PaymentMethod; amount_received: number | null; change_amount: number | null; created_at: string; cash_session_id: string | null; user_id: string | null; user_name: string | null; customer_id: string | null; customer_name: string | null; sale_type: 'cash' | 'credit'; credit_status: any };
-type SaleItemRow = { id: string; sale_id: string; product_id: string; product_name: string; barcode: string; unit_price: number; quantity: number; subtotal: number; unit_cost: number; total_cost: number; profit: number };
+type SaleItemRow = { id: string; sale_id: string; product_id: string; product_name: string; barcode: string; unit_price: number; quantity: number; subtotal: number; unit_cost: number; total_cost: number; profit: number; unit_code?: any };
 
 function toSale(row: SaleRow): Sale {
   return { id: row.id, folio: row.folio, subtotal: Number(row.subtotal), total: Number(row.total), paymentMethod: row.payment_method, amountReceived: row.amount_received === null ? null : Number(row.amount_received), changeAmount: row.change_amount === null ? null : Number(row.change_amount), createdAt: row.created_at, cashSessionId: row.cash_session_id, userId: row.user_id, userName: row.user_name, customerId: row.customer_id, customerName: row.customer_name, saleType: row.sale_type || 'cash', creditStatus: row.credit_status };
 }
 function toSaleItem(row: SaleItemRow): SaleItem {
-  return { id: row.id, saleId: row.sale_id, productId: row.product_id, productName: row.product_name, barcode: row.barcode, unitPrice: Number(row.unit_price), quantity: Number(row.quantity), subtotal: Number(row.subtotal), unitCost: Number(row.unit_cost), totalCost: Number(row.total_cost), profit: Number(row.profit) };
+  return { id: row.id, saleId: row.sale_id, productId: row.product_id, productName: row.product_name, barcode: row.barcode, unitPrice: Number(row.unit_price), quantity: Number(row.quantity), subtotal: Number(row.subtotal), unitCost: Number(row.unit_cost), totalCost: Number(row.total_cost), profit: Number(row.profit), unitCode: row.unit_code };
 }
 function folioBase(date: Date) {
   const pad = (value: number) => value.toString().padStart(2, "0");
@@ -57,9 +58,14 @@ export async function createSale(input: CreateSaleInput): Promise<Sale> {
 
       for (let index = 0; index < input.items.length; index += 1) {
         const requested = input.items[index];
-        if (!Number.isInteger(requested.quantity) || requested.quantity <= 0) throw new Error("Todas las cantidades deben ser enteros mayores que 0.");
-        const product = await transaction.getFirstAsync<ProductRow>("SELECT id, name, barcode, price, cost_price, stock FROM products WHERE id = ?", [requested.productId]);
+        const product = await transaction.getFirstAsync<any>("SELECT id, name, barcode, price, cost_price, stock, unit_code, minimum_sale_quantity, quantity_step FROM products WHERE id = ?", [requested.productId]);
         if (!product) throw new Error("Uno de los productos ya no existe.");
+        
+        const validProductConfig = { unitCode: product.unit_code, minimumSaleQuantity: product.minimum_sale_quantity, quantityStep: product.quantity_step };
+        if (!isValidQuantityForProduct(requested.quantity, validProductConfig)) {
+          throw new Error(`La cantidad ${requested.quantity} no es válida para ${product.name}.`);
+        }
+        
         const stock = Number(product.stock);
         if (stock < requested.quantity) throw new Error(`${product.name} no tiene existencia suficiente. Disponible: ${stock}.`);
         const unitPrice = Number(product.price);
@@ -140,7 +146,15 @@ export async function getSaleById(id: string): Promise<Sale | null> {
   try { await initializeDatabase(); const database = await getDatabase(); const row = await database.getFirstAsync<SaleRow>("SELECT * FROM sales WHERE id = ?", [id]); return row ? toSale(row) : null; } catch (error) { throw error; }
 }
 export async function getSaleItemsBySaleId(saleId: string): Promise<SaleItem[]> {
-  try { await initializeDatabase(); const database = await getDatabase(); return (await database.getAllAsync<SaleItemRow>("SELECT * FROM sale_items WHERE sale_id = ?", [saleId])).map(toSaleItem); } catch (error) { throw error; }
+  try { 
+    await initializeDatabase(); 
+    const database = await getDatabase(); 
+    const rows = await database.getAllAsync<SaleItemRow>(
+      "SELECT si.*, p.unit_code FROM sale_items si LEFT JOIN products p ON p.id = si.product_id WHERE si.sale_id = ?", 
+      [saleId]
+    );
+    return rows.map(toSaleItem); 
+  } catch (error) { throw error; }
 }
 
 export interface SalesSummary {

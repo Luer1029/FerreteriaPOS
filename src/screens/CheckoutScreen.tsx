@@ -10,6 +10,7 @@ import { createSale } from '../database/salesRepository';
 import { shareSaleTicketPdf } from '../services/ticketService';
 import type { PaymentMethod } from '../types/sale';
 import type { RootStackParamList } from '../types/navigation';
+import { formatQuantity } from '../utils/quantity';
 
 type Props = NativeStackScreenProps<RootStackParamList, "Checkout">;
 const PAYMENT_LABELS: Record<PaymentMethod, string> = { cash: "Efectivo", card: "Tarjeta", transfer: "Transferencia" };
@@ -119,7 +120,7 @@ export function CheckoutScreen({ navigation, route }: Props) {
 
           <Text style={styles.sectionTitle}>Productos</Text>
           {checkoutItems.map((item) => (
-            <View key={item.productId} style={styles.itemRow}><View style={styles.itemInfo}><Text style={styles.itemName}>{item.name}</Text><Text style={styles.detail}>{item.quantity} × ${item.unitPrice.toFixed(2)}</Text></View><Text style={styles.itemSubtotal}>${(item.quantity * item.unitPrice).toFixed(2)}</Text></View>
+            <View key={item.productId} style={styles.itemRow}><View style={styles.itemInfo}><Text style={styles.itemName}>{item.name}</Text><Text style={styles.detail}>{formatQuantity(item.quantity, item.unitCode)} × ${item.unitPrice.toFixed(2)}</Text></View><Text style={styles.itemSubtotal}>${(item.quantity * item.unitPrice).toFixed(2)}</Text></View>
           ))}
           <View style={styles.summary}><SummaryRow label="Total de unidades" value={totals.units.toString()} /><SummaryRow label="Subtotal" value={`$${totals.subtotal.toFixed(2)}`} /><SummaryRow emphasized label="Total" value={`$${totals.total.toFixed(2)}`} /></View>
 

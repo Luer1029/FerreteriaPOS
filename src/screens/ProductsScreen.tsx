@@ -5,8 +5,9 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useAuth } from '../context/AuthContext';
 import { useProducts } from '../context/ProductsContext';
 import { useSettings } from '../context/SettingsContext';
-import type { Product } from '../types/product';
 import type { RootStackParamList } from '../types/navigation';
+import type { Product } from '../types/product';
+import { formatQuantity } from '../utils/quantity';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Products'>;
 
@@ -148,7 +149,7 @@ function ProductRow({ lowStockLimit, product, onDelete, onEdit, deleting, canMan
         {renderCost()}
         <View style={styles.valuesRow}>
           <Text style={styles.price}>Venta: ${product.price.toFixed(2)}</Text>
-          <Text style={styles.stock}>Existencia: {product.stock}</Text>
+          <Text style={styles.stock}>Existencia: {formatQuantity(product.stock, product.unitCode)}</Text>
           {product.stock >= 1 && product.stock <= lowStockLimit && <Text style={styles.lowStock}>Stock bajo</Text>}
         </View>
         {renderMargin()}

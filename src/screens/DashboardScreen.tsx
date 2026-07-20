@@ -1,5 +1,5 @@
-import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
@@ -79,7 +79,7 @@ export function DashboardScreen({ navigation }: Props) {
       );
       return;
     }
-    
+
     Alert.alert(
       'Cerrar sesión',
       '¿Estás seguro de que deseas salir?',

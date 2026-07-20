@@ -2,6 +2,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import type { InventoryMovement, InventoryMovementType } from '../types/inventoryMovement';
 import { getDatabase, initializeDatabase } from './database';
+import { isValidQuantityForProduct } from '../utils/quantity';
 
 type MovementRow = {
   id: string;
@@ -17,7 +18,7 @@ type MovementRow = {
   user_name?: string | null;
 };
 
-type ProductStockRow = { id: string; name: string; stock: number };
+type ProductStockRow = { id: string; name: string; stock: number; unit_code: string; minimum_sale_quantity: number; quantity_step: number; };
 
 function toMovement(row: MovementRow): InventoryMovement {
   return {
@@ -81,7 +82,6 @@ export async function getInventoryMovementsByProduct(productId: string): Promise
 
 export async function adjustProductStock(productId: string, movementType: InventoryMovementType, quantity: number, reason: string, userId?: string, userName?: string): Promise<InventoryMovement> {
   try {
-    if (!Number.isInteger(quantity)) throw new Error("La cantidad debe ser un número entero.");
     if ((movementType === "entry" || movementType === "exit") && quantity <= 0) throw new Error("La cantidad debe ser mayor que 0.");
     if (movementType === "adjustment" && quantity < 0) throw new Error("La cantidad no puede ser negativa.");
     if (!reason.trim()) throw new Error("El motivo es obligatorio.");
@@ -92,10 +92,18 @@ export async function adjustProductStock(productId: string, movementType: Invent
 
     await database.withExclusiveTransactionAsync(async (transaction) => {
       const product = await transaction.getFirstAsync<ProductStockRow>(
-        'SELECT id, name, stock FROM products WHERE id = ?',
+        'SELECT id, name, stock, unit_code, minimum_sale_quantity, quantity_step FROM products WHERE id = ?',
         [productId],
       );
       if (!product) throw new Error('Producto no encontrado.');
+      
+      const validProductConfig = { unitCode: product.unit_code, minimumSaleQuantity: product.minimum_sale_quantity, quantityStep: product.quantity_step };
+      // Allow 0 for adjustment, otherwise validate
+      if (movementType !== "adjustment" || quantity > 0) {
+        if (!isValidQuantityForProduct(quantity, validProductConfig)) {
+          throw new Error(`La cantidad ${quantity} no es válida para ${product.name}.`);
+        }
+      }
 
       const previousStock = Number(product.stock);
       const newStock = movementType === "entry"

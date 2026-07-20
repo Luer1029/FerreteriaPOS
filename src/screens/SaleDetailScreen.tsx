@@ -11,6 +11,7 @@ import { useAuth } from '../context/AuthContext';
 import type { PaymentMethod, Sale, SaleItem } from '../types/sale';
 import type { CreditSale } from '../types/customerCredit';
 import type { RootStackParamList } from '../types/navigation';
+import { formatQuantity } from '../utils/quantity';
 
 type Props = NativeStackScreenProps<RootStackParamList, "SaleDetail">;
 const PAYMENT_LABELS: Record<PaymentMethod, string> = { cash: "Efectivo", card: "Tarjeta", transfer: "Transferencia" };
@@ -192,7 +193,7 @@ export function SaleDetailScreen({ route, navigation }: Props) {
               )}
             </View>
             <View style={styles.itemValues}>
-              <Text style={styles.quantity}>Cantidad: {item.quantity}</Text>
+              <Text style={styles.quantity}>Cantidad: {formatQuantity(item.quantity, item.unitCode)}</Text>
               <Text style={styles.itemSubtotal}>${item.subtotal.toFixed(2)}</Text>
             </View>
           </View>

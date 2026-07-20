@@ -3,6 +3,7 @@ import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, Vi
 
 import { getInventoryMovements } from '../database/inventoryRepository';
 import type { InventoryMovement, InventoryMovementType } from '../types/inventoryMovement';
+import { formatQuantity } from '../utils/quantity';
 
 type HistoryFilter = 'all' | InventoryMovementType;
 
@@ -72,9 +73,9 @@ function MovementRow({ movement }: { movement: InventoryMovement }) {
   return (
     <View style={styles.card}>
       <View style={styles.cardHeader}><Text style={styles.productName}>{movement.productName}</Text><Text style={styles.typeLabel}>{typeLabel}</Text></View>
-      <Text style={styles.detail}>Cantidad: {movement.quantity}</Text>
-      <Text style={styles.detail}>Existencia anterior: {movement.previousStock}</Text>
-      <Text style={styles.detail}>Existencia nueva: {movement.newStock}</Text>
+      <Text style={styles.detail}>Cantidad: {formatQuantity(movement.quantity)}</Text>
+      <Text style={styles.detail}>Existencia anterior: {formatQuantity(movement.previousStock)}</Text>
+      <Text style={styles.detail}>Existencia nueva: {formatQuantity(movement.newStock)}</Text>
       <Text style={styles.reason}>Motivo: {movement.reason}</Text>
       <View style={styles.footer}>
         <Text style={styles.date}>{new Date(movement.createdAt).toLocaleString("es-MX")}</Text>

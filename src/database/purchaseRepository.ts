@@ -2,6 +2,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import type { CreatePurchaseInput, Purchase, PurchaseItem, PurchasePaymentStatus } from '../types/purchase';
 import { getDatabase, initializeDatabase } from './database';
+import { isValidQuantityForProduct } from '../utils/quantity';
 
 type PurchaseRow = {
   id: string;
@@ -111,18 +112,20 @@ export async function createPurchase(input: CreatePurchaseInput): Promise<Purcha
       const productsToUpdate: any[] = [];
 
       for (const item of input.items) {
-        if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
-          throw new Error('La cantidad debe ser un entero mayor que 0.');
-        }
         if (item.unitCost < 0) {
           throw new Error('El costo unitario no puede ser negativo.');
         }
 
-        const product = await transaction.getFirstAsync<ProductRow>(
-          'SELECT id, name, barcode, stock, cost_price FROM products WHERE id = ?',
+        const product = await transaction.getFirstAsync<any>(
+          'SELECT id, name, barcode, stock, cost_price, unit_code, minimum_sale_quantity, quantity_step FROM products WHERE id = ?',
           [item.productId]
         );
         if (!product) throw new Error(`El producto con ID ${item.productId} no existe.`);
+
+        const validProductConfig = { unitCode: product.unit_code, minimumSaleQuantity: product.minimum_sale_quantity, quantityStep: product.quantity_step };
+        if (!isValidQuantityForProduct(item.quantity, validProductConfig)) {
+          throw new Error(`La cantidad ${item.quantity} no es válida para ${product.name}.`);
+        }
 
         const itemSubtotal = item.quantity * item.unitCost;
         purchaseSubtotal += itemSubtotal;

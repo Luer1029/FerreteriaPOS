@@ -265,7 +265,16 @@ async function runMigrations(database: SQLiteDatabase): Promise<void> {
   const columnNames = columns.map((col) => col.name.toLowerCase());
 
   if (!columnNames.includes('cost_price')) {
-    try { await database.execAsync('ALTER TABLE products ADD COLUMN cost_price REAL NOT NULL DEFAULT 0'); } catch (e) {}
+    try { await database.execAsync('ALTER TABLE products ADD COLUMN cost_price REAL NOT NULL DEFAULT 0'); } catch (e) { }
+  }
+  if (!columnNames.includes('unit_code')) {
+    try { await database.execAsync("ALTER TABLE products ADD COLUMN unit_code TEXT NOT NULL DEFAULT 'piece'"); } catch (e) { }
+  }
+  if (!columnNames.includes('minimum_sale_quantity')) {
+    try { await database.execAsync('ALTER TABLE products ADD COLUMN minimum_sale_quantity REAL NOT NULL DEFAULT 1'); } catch (e) { }
+  }
+  if (!columnNames.includes('quantity_step')) {
+    try { await database.execAsync('ALTER TABLE products ADD COLUMN quantity_step REAL NOT NULL DEFAULT 1'); } catch (e) { }
   }
 
   // Migration: add unit_cost, total_cost, profit columns to sale_items
@@ -275,13 +284,13 @@ async function runMigrations(database: SQLiteDatabase): Promise<void> {
   const saleItemsColumnNames = saleItemsColumns.map((col) => col.name.toLowerCase());
 
   if (!saleItemsColumnNames.includes('unit_cost')) {
-    try { await database.execAsync('ALTER TABLE sale_items ADD COLUMN unit_cost REAL NOT NULL DEFAULT 0;'); } catch (e) {}
+    try { await database.execAsync('ALTER TABLE sale_items ADD COLUMN unit_cost REAL NOT NULL DEFAULT 0;'); } catch (e) { }
   }
   if (!saleItemsColumnNames.includes('total_cost')) {
-    try { await database.execAsync('ALTER TABLE sale_items ADD COLUMN total_cost REAL NOT NULL DEFAULT 0;'); } catch (e) {}
+    try { await database.execAsync('ALTER TABLE sale_items ADD COLUMN total_cost REAL NOT NULL DEFAULT 0;'); } catch (e) { }
   }
   if (!saleItemsColumnNames.includes('profit')) {
-    try { await database.execAsync('ALTER TABLE sale_items ADD COLUMN profit REAL NOT NULL DEFAULT 0;'); } catch (e) {}
+    try { await database.execAsync('ALTER TABLE sale_items ADD COLUMN profit REAL NOT NULL DEFAULT 0;'); } catch (e) { }
   }
 
   // Migration: add cash_session_id to sales
@@ -291,71 +300,71 @@ async function runMigrations(database: SQLiteDatabase): Promise<void> {
   const salesColumnNames = salesColumns.map((col) => col.name.toLowerCase());
 
   if (!salesColumnNames.includes('cash_session_id')) {
-    try { await database.execAsync('ALTER TABLE sales ADD COLUMN cash_session_id TEXT;'); } catch (e) {}
+    try { await database.execAsync('ALTER TABLE sales ADD COLUMN cash_session_id TEXT;'); } catch (e) { }
   }
   if (!salesColumnNames.includes('user_id')) {
-    try { await database.execAsync('ALTER TABLE sales ADD COLUMN user_id TEXT;'); } catch (e) {}
+    try { await database.execAsync('ALTER TABLE sales ADD COLUMN user_id TEXT;'); } catch (e) { }
   }
   if (!salesColumnNames.includes('user_name')) {
-    try { await database.execAsync('ALTER TABLE sales ADD COLUMN user_name TEXT;'); } catch (e) {}
+    try { await database.execAsync('ALTER TABLE sales ADD COLUMN user_name TEXT;'); } catch (e) { }
   }
   if (!salesColumnNames.includes('customer_id')) {
-    try { await database.execAsync('ALTER TABLE sales ADD COLUMN customer_id TEXT;'); } catch (e) {}
+    try { await database.execAsync('ALTER TABLE sales ADD COLUMN customer_id TEXT;'); } catch (e) { }
   }
   if (!salesColumnNames.includes('customer_name')) {
-    try { await database.execAsync('ALTER TABLE sales ADD COLUMN customer_name TEXT;'); } catch (e) {}
+    try { await database.execAsync('ALTER TABLE sales ADD COLUMN customer_name TEXT;'); } catch (e) { }
   }
   if (!salesColumnNames.includes('sale_type')) {
-    try { await database.execAsync("ALTER TABLE sales ADD COLUMN sale_type TEXT NOT NULL DEFAULT 'cash';"); } catch (e) {}
+    try { await database.execAsync("ALTER TABLE sales ADD COLUMN sale_type TEXT NOT NULL DEFAULT 'cash';"); } catch (e) { }
   }
   if (!salesColumnNames.includes('credit_status')) {
-    try { await database.execAsync('ALTER TABLE sales ADD COLUMN credit_status TEXT;'); } catch (e) {}
+    try { await database.execAsync('ALTER TABLE sales ADD COLUMN credit_status TEXT;'); } catch (e) { }
   }
 
   // Migration: add user_id, user_name to inventory_movements
   const inventoryColumns = await database.getAllAsync<{ name: string }>('PRAGMA table_info(inventory_movements)');
   const inventoryColumnNames = inventoryColumns.map((col) => col.name.toLowerCase());
   if (!inventoryColumnNames.includes('user_id')) {
-    try { await database.execAsync('ALTER TABLE inventory_movements ADD COLUMN user_id TEXT;'); } catch (e) {}
+    try { await database.execAsync('ALTER TABLE inventory_movements ADD COLUMN user_id TEXT;'); } catch (e) { }
   }
   if (!inventoryColumnNames.includes('user_name')) {
-    try { await database.execAsync('ALTER TABLE inventory_movements ADD COLUMN user_name TEXT;'); } catch (e) {}
+    try { await database.execAsync('ALTER TABLE inventory_movements ADD COLUMN user_name TEXT;'); } catch (e) { }
   }
 
   // Migration: add user_id, user_name to purchases
   const purchasesColumns = await database.getAllAsync<{ name: string }>('PRAGMA table_info(purchases)');
   const purchasesColumnNames = purchasesColumns.map((col) => col.name.toLowerCase());
   if (!purchasesColumnNames.includes('user_id')) {
-    try { await database.execAsync('ALTER TABLE purchases ADD COLUMN user_id TEXT;'); } catch (e) {}
+    try { await database.execAsync('ALTER TABLE purchases ADD COLUMN user_id TEXT;'); } catch (e) { }
   }
   if (!purchasesColumnNames.includes('user_name')) {
-    try { await database.execAsync('ALTER TABLE purchases ADD COLUMN user_name TEXT;'); } catch (e) {}
+    try { await database.execAsync('ALTER TABLE purchases ADD COLUMN user_name TEXT;'); } catch (e) { }
   }
 
   // Migration: add user columns to cash_sessions
   const cashSessionsColumns = await database.getAllAsync<{ name: string }>('PRAGMA table_info(cash_sessions)');
   const cashSessionsColumnNames = cashSessionsColumns.map((col) => col.name.toLowerCase());
   if (!cashSessionsColumnNames.includes('user_id')) {
-    try { await database.execAsync('ALTER TABLE cash_sessions ADD COLUMN user_id TEXT;'); } catch (e) {}
+    try { await database.execAsync('ALTER TABLE cash_sessions ADD COLUMN user_id TEXT;'); } catch (e) { }
   }
   if (!cashSessionsColumnNames.includes('user_name')) {
-    try { await database.execAsync('ALTER TABLE cash_sessions ADD COLUMN user_name TEXT;'); } catch (e) {}
+    try { await database.execAsync('ALTER TABLE cash_sessions ADD COLUMN user_name TEXT;'); } catch (e) { }
   }
 
   // Migration: add user columns to cash_movements
   const cashMovementsColumns = await database.getAllAsync<{ name: string }>('PRAGMA table_info(cash_movements)');
   const cashMovementsColumnNames = cashMovementsColumns.map((col) => col.name.toLowerCase());
   if (!cashMovementsColumnNames.includes('user_id')) {
-    try { await database.execAsync('ALTER TABLE cash_movements ADD COLUMN user_id TEXT;'); } catch (e) {}
+    try { await database.execAsync('ALTER TABLE cash_movements ADD COLUMN user_id TEXT;'); } catch (e) { }
   }
   if (!cashMovementsColumnNames.includes('user_name')) {
-    try { await database.execAsync('ALTER TABLE cash_movements ADD COLUMN user_name TEXT;'); } catch (e) {}
+    try { await database.execAsync('ALTER TABLE cash_movements ADD COLUMN user_name TEXT;'); } catch (e) { }
   }
   if (!cashMovementsColumnNames.includes('reference_type')) {
-    try { await database.execAsync('ALTER TABLE cash_movements ADD COLUMN reference_type TEXT;'); } catch (e) {}
+    try { await database.execAsync('ALTER TABLE cash_movements ADD COLUMN reference_type TEXT;'); } catch (e) { }
   }
   if (!cashMovementsColumnNames.includes('reference_id')) {
-    try { await database.execAsync('ALTER TABLE cash_movements ADD COLUMN reference_id TEXT;'); } catch (e) {}
+    try { await database.execAsync('ALTER TABLE cash_movements ADD COLUMN reference_id TEXT;'); } catch (e) { }
   }
 }
 

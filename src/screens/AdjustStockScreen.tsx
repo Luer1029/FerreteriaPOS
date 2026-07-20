@@ -7,6 +7,7 @@ import { useProducts } from '../context/ProductsContext';
 import { adjustProductStock } from '../database/inventoryRepository';
 import type { InventoryMovementType } from '../types/inventoryMovement';
 import type { RootStackParamList } from '../types/navigation';
+import { formatQuantity, normalizeQuantity, isValidQuantityForProduct } from '../utils/quantity';
 
 type Props = NativeStackScreenProps<RootStackParamList, "AdjustStock">;
 type FormErrors = { quantity?: string; reason?: string; general?: string };
@@ -38,11 +39,21 @@ export function AdjustStockScreen({ navigation, route }: Props) {
   const handleSave = async () => {
     if (saving) return;
     const nextErrors: FormErrors = {};
-    const parsedQuantity = Number(quantity);
-    if (!quantity.trim() || !Number.isInteger(parsedQuantity)) nextErrors.quantity = "La cantidad debe ser un número entero.";
-    else if ((movementType === "entry" || movementType === "exit") && parsedQuantity <= 0) nextErrors.quantity = "La cantidad debe ser mayor que 0.";
-    else if (movementType === "adjustment" && parsedQuantity < 0) nextErrors.quantity = "La cantidad no puede ser negativa.";
-    else if (movementType === "exit" && parsedQuantity > product.stock) nextErrors.quantity = "La salida no puede dejar el stock en negativo.";
+    const parsedQuantity = normalizeQuantity(quantity);
+    
+    if (!quantity.trim() || Number.isNaN(parsedQuantity)) {
+      nextErrors.quantity = "Ingresa una cantidad válida.";
+    } else {
+      const validProductConfig = { unitCode: product.unitCode, minimumSaleQuantity: product.minimumSaleQuantity, quantityStep: product.quantityStep };
+      if (movementType !== "adjustment" || parsedQuantity > 0) {
+        if (!isValidQuantityForProduct(parsedQuantity, validProductConfig)) {
+          nextErrors.quantity = `La cantidad no es válida para la unidad del producto.`;
+        }
+      }
+      
+      if (movementType === "adjustment" && parsedQuantity < 0) nextErrors.quantity = "La cantidad no puede ser negativa.";
+      if (movementType === "exit" && parsedQuantity > product.stock) nextErrors.quantity = "La salida no puede dejar el stock en negativo.";
+    }
     if (!reason.trim()) nextErrors.reason = "El motivo es obligatorio.";
     if (Object.keys(nextErrors).length > 0) { setErrors(nextErrors); return; }
 
@@ -69,7 +80,7 @@ export function AdjustStockScreen({ navigation, route }: Props) {
           <Text style={styles.title}>Ajustar existencia</Text>
           <Text style={styles.productName}>{product.name}</Text>
           <Text style={styles.productDetail}>Código: {product.barcode}</Text>
-          <Text style={styles.currentStock}>Existencia actual: {product.stock}</Text>
+          <Text style={styles.currentStock}>Existencia actual: {formatQuantity(product.stock, product.unitCode)}</Text>
 
           <Text style={styles.label}>Tipo de movimiento</Text>
           <View style={styles.selector}>
@@ -79,7 +90,7 @@ export function AdjustStockScreen({ navigation, route }: Props) {
           </View>
 
           <Text style={styles.label}>Cantidad</Text>
-          <TextInput accessibilityLabel="Cantidad" keyboardType="numeric" onChangeText={(value) => { setQuantity(value); setErrors((current) => ({ ...current, quantity: undefined, general: undefined })); }} placeholder="Ingresa la cantidad" placeholderTextColor="#6B7280" style={[styles.input, errors.quantity && styles.inputError]} value={quantity} />
+          <TextInput accessibilityLabel="Cantidad" keyboardType="decimal-pad" onChangeText={(value) => { setQuantity(value); setErrors((current) => ({ ...current, quantity: undefined, general: undefined })); }} placeholder="Ingresa la cantidad" placeholderTextColor="#6B7280" style={[styles.input, errors.quantity && styles.inputError]} value={quantity} />
           {errors.quantity && <Text style={styles.errorText}>{errors.quantity}</Text>}
 
           <Text style={styles.label}>Motivo</Text>
